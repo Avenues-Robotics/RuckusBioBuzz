@@ -165,7 +165,7 @@
     { key: "xMin", label: "x min", title: "Allowed drive-to x along the wall - AutoConstants PICK_X_MIN (mirrored for BLUE)." },
     { key: "xMax", label: "x max", title: "Allowed drive-to x along the wall - AutoConstants PICK_X_MAX (mirrored for BLUE)." },
     { key: "hfovDeg", label: "FOV°", title: "Horizontal field of view of the upright frame - SystemConstants.Camera.HFOV_DEG (estimated)." },
-    { key: "cameraForward", label: "Lens fwd", title: "Lens ahead of the robot centre, inches - SystemConstants.Camera.CAMERA_OFFSET[0] (estimated)." },
+    { key: "cameraForward", label: "Lens fwd", title: "Lens ahead of the robot centre, inches - SystemConstants.Camera.CAMERA_FORWARD_IN (estimated)." },
   ];
 
   function handleStopAtEndToggle(event: Event) {

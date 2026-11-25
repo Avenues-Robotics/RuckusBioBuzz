@@ -243,8 +243,13 @@ public final class SystemConstants {
         /** Horizontal field of view of the UPRIGHT (rotated) frame, deg - with ROTATE_DEG 90 that is the camera's
          *  vertical FOV. 43 is ESTIMATED (Logitech C920 class), not measured: check with a ball at a known offset. */
         public static double HFOV_DEG = 43;
-        /** Camera lens on the robot, {forward, left} in from the robot centre. ESTIMATED (front, centre line). */
-        public static double[] CAMERA_OFFSET = {9, 0};
+        /** Camera lens ahead of the robot centre, in. ESTIMATED (front of the robot). */
+        public static double CAMERA_FORWARD_IN = 9;
+        /** Camera lens to the RIGHT of the robot centre, in, as seen from the robot looking forward (negative = left).
+         *  The auto camera pick (auto/modules/WallClumpPicker) places the camera here before projecting a clump onto
+         *  the wall, so the robot CENTRE - not the lens - is driven onto the clump. 0 = NOT MEASURED yet: the lens is
+         *  off to the right on the robot (operator 2026-11-25); measure centre-to-lens and set it. */
+        public static double CAMERA_RIGHT_IN = 0;
         /** Field page feed (/field, Camera tab): frames encoded per second, width, JPEG quality. Not in branch 2. */
         public static double STREAM_FPS = 10;
         public static double STREAM_WIDTH = 320;

@@ -204,7 +204,7 @@ export interface CameraPickConfig {
   previewX: number;
   /** Horizontal field of view of the upright frame, degrees (SystemConstants.Camera.HFOV_DEG). */
   hfovDeg: number;
-  /** Lens ahead of the robot centre, inches (SystemConstants.Camera.CAMERA_OFFSET[0]). */
+  /** Lens ahead of the robot centre, inches (SystemConstants.Camera.CAMERA_FORWARD_IN). */
   cameraForward: number;
 }
 

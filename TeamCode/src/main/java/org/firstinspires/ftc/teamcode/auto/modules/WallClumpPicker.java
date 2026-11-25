@@ -13,7 +13,7 @@ import java.util.Locale;
  *
  * <p>Each clump is assumed to lie against the wall, its centre on the field line y = {@code lineY}. Its bearing from
  * the camera comes from its horizontal position in the upright frame (steeringError, -1 left .. +1 right) and the
- * frame's horizontal field of view (SystemConstants.Camera.HFOV_DEG); the ray from the camera (CAMERA_OFFSET on the
+ * frame's horizontal field of view (SystemConstants.Camera.HFOV_DEG); the ray from the camera (CAMERA_FORWARD_IN / CAMERA_RIGHT_IN on the
  * robot) is intersected with that line. Clumps whose wall x falls outside [xMin, xMax] (plus a ball's width) are
  * skipped. "Biggest" = pixel area x distance², so a far clump is not undercounted for looking smaller.
  *
@@ -46,10 +46,11 @@ public final class WallClumpPicker {
     /** Null when no clump projects onto the wall inside the allowed x range. */
     public static Pick pick(Pose robot, List<PollenDetectionPipeline.Clump> clumps, double lineY, double xMin, double xMax) {
         if (robot == null || clumps == null || clumps.isEmpty()) return null;
-        double[] off = SystemConstants.Camera.CAMERA_OFFSET;
+        // Lens position in the field: forward along the heading, right = heading - 90 deg.
+        double fwd = SystemConstants.Camera.CAMERA_FORWARD_IN, right = SystemConstants.Camera.CAMERA_RIGHT_IN;
         double c = Math.cos(robot.heading()), s = Math.sin(robot.heading());
-        double camX = robot.x() + off[0] * c - off[1] * s;
-        double camY = robot.y() + off[0] * s + off[1] * c;
+        double camX = robot.x() + fwd * c + right * s;
+        double camY = robot.y() + fwd * s - right * c;
         double halfFov = Math.toRadians(Math.max(1, Math.min(170, SystemConstants.Camera.HFOV_DEG)) / 2.0);
 
         PollenDetectionPipeline.Clump best = null;

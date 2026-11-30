@@ -285,8 +285,8 @@ public final class SystemConstants {
         // xred 64 / xblue 92 since 2026-11-23 (operator, TeleOp-tested on red). 92 is not red's mirror (141.5 - 64
         // = 77.5), and the blue auto missed to +x at BOTH ends (shooter's left near the start wall, right at the
         // audience end - runs 5-7, 2026-11-24): the aim x was too large. Operator: back to the measured centre.
-        public static double xred = 64;
-        public static double xblue = 83.9;
+        public static double xred = 61;
+        public static double xblue = 80;
         public static double UP_POS = 90;
         public static double DOWN_POS = 52;
         public static double HALF_Y = 71;

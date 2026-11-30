@@ -24,8 +24,9 @@
         BL      sm3 port 2     ss3 port 4     se1 analog 1
       se0-se3            Axon absolute enc.  analog ports 0-3  (name = analog port number)
       pollenTurretServo  pollen turret       servo port 5      (systems/turret)
-      pinpoint           goBILDA Pinpoint    I2C bus 0
-      (I2C bus 1 free: the intake color sensor was removed from the robot 2026-11-24)
+      pinpoint           goBILDA Pinpoint    I2C bus 1  (moved from bus 0, 2026-11-30)
+      (I2C bus 0 free. In XML, bus = the hub's physical I2C port and port = the device's slot on
+      that bus, so a lone device is always port="0".)
 
     Expansion Hub (module 2, the factory default address - check it if the hub was re-addressed):
       intakeLeft         intake              motor port 0      (systems/intake)
@@ -60,7 +61,7 @@
             <AnalogInput name="se1" port="1" />
             <AnalogInput name="se2" port="2" />
             <AnalogInput name="se3" port="3" />
-            <goBILDAPinpoint name="pinpoint" port="0" bus="0" />
+            <goBILDAPinpoint name="pinpoint" port="1" bus="0" />
 
         </LynxModule>
         <LynxModule name="Expansion Hub 2" port="2">

@@ -28,8 +28,9 @@ public class ShootingRegression {
 
     public static double[] NECTAR_COEFFS = {0, 1};
     /** {min, max} distance (inches) the fit was recorded over. */
-    public static double[] POLLEN_COEFFS = {1154.23, -1.56488, 0.0432406};
-    public static double[] POLLEN_RANGE = {30.5, 79.9};
+    // 2026-11-30 (operator-supplied fit): was {1154.23, -1.56488, 0.0432406} over {30.5, 79.9} (2026-11-23).
+    public static double[] POLLEN_COEFFS = {1121.37, -0.571484, 0.0230568};
+    public static double[] POLLEN_RANGE = {43.3, 86};
     public static double[] NECTAR_RANGE = {0, 1000};
 
     private final Turret aiming;

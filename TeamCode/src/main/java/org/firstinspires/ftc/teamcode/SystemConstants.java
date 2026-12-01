@@ -238,9 +238,10 @@ public final class SystemConstants {
         public static int WIDTH = 640;
         public static int HEIGHT = 480;
         /** Frames are turned this far CLOCKWISE (0/90/180/270) before detection, so the feed and the steering error
-         *  are upright. 0 since 2026-12-01: the webcam is now mounted horizontally (landscape; operator). It was 90
-         *  from 2026-11-23 while it sat on its side. If /field's Camera tab shows the feed upside down, use 180. */
-        public static int ROTATE_DEG = 0;
+         *  are upright. 180 since 2026-12-01: the webcam is now mounted horizontally (landscape; operator) but upside
+         *  down - at 0 the /field Camera tab showed a person and the "TIC TAC TECH" sticker upside down. It was 90
+         *  from 2026-11-23 while it sat on its side. 180 also flips the sign of the steering error vs. 0. */
+        public static int ROTATE_DEG = 180;
         /** Horizontal field of view of the UPRIGHT (rotated) frame, deg. ESTIMATED, not measured: 55 is the old 43
          *  (the side-mounted camera's vertical FOV, itself a Logitech C920-class guess) widened by the 640 x 480
          *  4:3 aspect, 2 atan(4/3 tan 21.5). Check with a ball at a known sideways offset. */

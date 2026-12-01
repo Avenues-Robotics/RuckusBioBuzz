@@ -40,7 +40,7 @@ export const TURN_TIMEOUT_SECONDS = 1.2;
 export const TURN_SETTLE_SECONDS = 0.15;
 
 /** SystemConstants.Camera.HFOV_DEG / CAMERA_FORWARD_IN. Both ESTIMATED on the robot. CAMERA_RIGHT_IN (lens to the right) is not modelled in this preview. */
-export const DEFAULT_HFOV_DEG = 43;
+export const DEFAULT_HFOV_DEG = 55;
 export const DEFAULT_CAMERA_FORWARD = 9;
 /** AutoConstants.Autonomous.BALL_LINE_Y: clump centres this far out from the wall. */
 export const BALL_LINE_OFFSET = 1.4;

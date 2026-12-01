@@ -237,19 +237,22 @@ public final class SystemConstants {
         /** Capture size. PollenDetectionPipeline's area filters (minArea, singleBallAreaPx) assume 640 x 480. */
         public static int WIDTH = 640;
         public static int HEIGHT = 480;
-        /** The webcam is mounted on its side: frames are turned this far CLOCKWISE (0/90/180/270) before detection,
-         *  so the feed and the steering error are upright. 90 from the first feed 2026-11-23 (text read bottom-up). */
-        public static int ROTATE_DEG = 90;
-        /** Horizontal field of view of the UPRIGHT (rotated) frame, deg - with ROTATE_DEG 90 that is the camera's
-         *  vertical FOV. 43 is ESTIMATED (Logitech C920 class), not measured: check with a ball at a known offset. */
-        public static double HFOV_DEG = 43;
+        /** Frames are turned this far CLOCKWISE (0/90/180/270) before detection, so the feed and the steering error
+         *  are upright. 0 since 2026-12-01: the webcam is now mounted horizontally (landscape; operator). It was 90
+         *  from 2026-11-23 while it sat on its side. If /field's Camera tab shows the feed upside down, use 180. */
+        public static int ROTATE_DEG = 0;
+        /** Horizontal field of view of the UPRIGHT (rotated) frame, deg. ESTIMATED, not measured: 55 is the old 43
+         *  (the side-mounted camera's vertical FOV, itself a Logitech C920-class guess) widened by the 640 x 480
+         *  4:3 aspect, 2 atan(4/3 tan 21.5). Check with a ball at a known sideways offset. */
+        public static double HFOV_DEG = 55;
         /** Camera lens ahead of the robot centre, in. ESTIMATED (front of the robot). */
         public static double CAMERA_FORWARD_IN = 9;
         /** Camera lens to the RIGHT of the robot centre, in, as seen from the robot looking forward (negative = left).
          *  The auto camera pick (auto/modules/WallClumpPicker) places the camera here before projecting a clump onto
-         *  the wall, so the robot CENTRE - not the lens - is driven onto the clump. 0 = NOT MEASURED yet: the lens is
-         *  off to the right on the robot (operator 2026-11-25); measure centre-to-lens and set it. */
-        public static double CAMERA_RIGHT_IN = 0;
+         *  the wall, so the robot CENTRE - not the lens - is driven onto the clump. 4.5 = operator 2026-12-01
+         *  ("4.5 in from the centre horizontally"); right, per the operator's 2026-11-25 note that the lens is off
+         *  to the right. */
+        public static double CAMERA_RIGHT_IN = 4.5;
         /** Field page feed (/field, Camera tab): frames encoded per second, width, JPEG quality. Not in branch 2. */
         public static double STREAM_FPS = 10;
         public static double STREAM_WIDTH = 320;

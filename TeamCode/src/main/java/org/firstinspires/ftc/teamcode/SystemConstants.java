@@ -246,8 +246,8 @@ public final class SystemConstants {
          *  (the side-mounted camera's vertical FOV, itself a Logitech C920-class guess) widened by the 640 x 480
          *  4:3 aspect, 2 atan(4/3 tan 21.5). Check with a ball at a known sideways offset. */
         public static double HFOV_DEG = 55;
-        /** Camera lens ahead of the robot centre, in. ESTIMATED (front of the robot). */
-        public static double CAMERA_FORWARD_IN = 9;
+        /** Camera lens ahead of the robot centre, in. 4.75 measured by the operator 2026-12-01 (was 9, an estimate). */
+        public static double CAMERA_FORWARD_IN = 4.75;
         /** Camera lens to the RIGHT of the robot centre, in, as seen from the robot looking forward (negative = left).
          *  The auto camera pick (auto/modules/WallClumpPicker) places the camera here before projecting a clump onto
          *  the wall, so the robot CENTRE - not the lens - is driven onto the clump. 4.5 = operator 2026-12-01

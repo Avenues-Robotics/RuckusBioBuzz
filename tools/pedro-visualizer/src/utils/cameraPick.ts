@@ -39,9 +39,9 @@ export const TURN_TIMEOUT_SECONDS = 1.2;
 /** A short settle on top of the pure rotation time, for the hold to converge inside 4 deg. */
 export const TURN_SETTLE_SECONDS = 0.15;
 
-/** SystemConstants.Camera.HFOV_DEG / CAMERA_FORWARD_IN. Both ESTIMATED on the robot. CAMERA_RIGHT_IN (lens to the right) is not modelled in this preview. */
+/** SystemConstants.Camera.HFOV_DEG (ESTIMATED) / CAMERA_FORWARD_IN (measured 2026-12-01). CAMERA_RIGHT_IN (lens to the right) is not modelled in this preview. */
 export const DEFAULT_HFOV_DEG = 55;
-export const DEFAULT_CAMERA_FORWARD = 9;
+export const DEFAULT_CAMERA_FORWARD = 4.75;
 /** AutoConstants.Autonomous.BALL_LINE_Y: clump centres this far out from the wall. */
 export const BALL_LINE_OFFSET = 1.4;
 

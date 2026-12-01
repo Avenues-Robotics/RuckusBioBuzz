@@ -166,7 +166,7 @@
         "xMax": 58.0,
         "previewX": 57.943,
         "hfovDeg": 55,
-        "cameraForward": 9
+        "cameraForward": 4.75
       }
     },
     {

@@ -62,16 +62,18 @@ public class PIDF {
             lastDer = derivative;
         }
 
-        double P = error * Kp;
-        double I = integralSum * Ki;
+        double P = error * Kp; //adjusts to the error so the further away from the target, the higher the power.
+        double I = integralSum * Ki; //helps resolve tiny errors to end with an exact position
         double D = (derivative + lastDer) / 2 * Kd; //Averages the derivative over two runs to avoid a spike.
-        double F = Kf; //For a flywheel, generally the only feedforward is a constant to account for static friction..
+        //helps reduce overshoot by slowing down sudden acceleration
+        double F = Kf; //For a flywheel, generally the only feedforward is a constant to account for static friction.
+        //accounts for certain physical forces, such as static friction.
 
         lastTime = timer.seconds();
         lastPos = pos;
         lastDer = derivative;
         runCount++;
-        double power = Math.min(Math.max(P + I + D + F,0),1);
+        double power = Math.min(Math.max(P + I + D + F, -1), 1);
         telemetry.addData("target", target);
         telemetry.addData("pose", pos);
         telemetry.addData("error", target -pos);

@@ -31,34 +31,11 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.pipelines.PollenCamera;
 import org.firstinspires.ftc.teamcode.pipelines.PollenDetectionPipeline;
 
-/**
- * Competition TeleOp. Controls (2026-11-15):
- * <pre>
- * DRIVER 1 (gamepad1)
- *   left stick          drive - robot-centric, or field-centric with SystemConstants.TeleOp.FIELD_CENTRIC
- *   OPTIONS / START     field-centric: re-zero "forward" to where the robot faces now (point it away from you)
- *   right stick x       turn - in SHOOTER LOCK the robot turns itself to the goal; the stick still overrides.
- *                       Centred while driving: the robot HOLDS its heading (SystemConstants.TeleOp.HEADING_HOLD)
- *   right bumper        intake (hold)            left bumper   reject / outtake (hold)
- *   right trigger       shoot now (hold)         in the zone the robot also shoots by itself (not in lock)
- *   left trigger        scoopula (hold)
- *   SHARE / BACK        press: turret parks (clear of the back); back into the alliance's corner facing up the field,
- *                       left side on the alliance wall, back on the end wall (red: audience end, blue: far end);
- *                       release after 0.5 s: pose reset (SystemConstants.TeleOp.RELOCALIZE_*); turret resumes 2 s later
- * DRIVER 2 (gamepad2) - aiming only
- *   d-pad left / right  aim point one step left / right, as the coach sees it from the last shot ("2 RIGHT")
- *   d-pad up / down     flywheel speed one step up / down (offset on the speed curve)
- *   OPTIONS / START     SHOOTER LOCK on / off: turret straight ahead, driver 1's robot heading aims, no zone
- *   SHARE / BACK        clear both offsets
- * INIT: driver 1 X = blue, B = red.
- * </pre>
- */
 @com.qualcomm.robotcore.eventloop.opmode.TeleOp(name = "TeleOp", group = "TeleOp")
 public class TeleOp extends OpMode {
 
     private Follower follower;
     private PredictiveAiming predictor;
-    /** Webcam + pollen pipeline (SystemConstants.Camera.ENABLED); the field page's Camera tab shows its feed. */
     private PollenCamera camera;
     private Shooter shooterSystem;
     private List<LynxModule> hubs;
@@ -76,7 +53,6 @@ public class TeleOp extends OpMode {
     private final AimOffsets offsets = new AimOffsets();
     private boolean lockForward;
     private double aimErrorRad = Double.NaN;
-    /** Heading hold target (rad), NaN while not holding. See SystemConstants.TeleOp.HEADING_HOLD. */
     private double holdTargetRad = Double.NaN;
     private final ElapsedTime sinceTurnStick = new ElapsedTime();
     private final ElapsedTime relocalizeHeld = new ElapsedTime();
@@ -86,10 +62,8 @@ public class TeleOp extends OpMode {
     private boolean relocalizeDone;
     private String relocalizeNote = "";
     private boolean prevLeft, prevRight, prevUp, prevDown, prevOptions, prevShare;
-    /** Field-centric re-zero (driver 1 OPTIONS): added to the alliance's drivers' heading. Cleared by relocalize. */
     private double fieldCentricOffset;
     private boolean prevD1Options;
-    /** The drive command handed to follower.manual this loop (after the hold / lock / field-centric stages). */
     private double lastForward, lastLeft, lastTurn;
 
     @Override
@@ -104,8 +78,6 @@ public class TeleOp extends OpMode {
         if (autoEndPose != null) {
             follower.setPose(autoEndPose);
         }
-        // Pinpoint heading has frozen after app restarts; reset position + IMU while the robot stands still at
-        // init, then put the auto's pose back once the reset is done (helpers/PinpointGuard).
         pinpointGuard = new PinpointGuard(hardwareMap);
         pinpointGuard.begin();
         predictor = new PredictiveAiming(follower);
@@ -113,20 +85,23 @@ public class TeleOp extends OpMode {
         if (SystemConstants.Camera.ENABLED) {
             camera = PollenCamera.open(hardwareMap, Config.telemetryEnabled());
         }
-        // Shooter and Intake are alliance-dependent: built in start(), after init_loop's X/B pick.
     }
 
     @Override
     public void init_loop() {
-        if (gamepad1.x) alliance = Alliance.BLUE;
-        if (gamepad1.b) alliance = Alliance.RED;
+        // Driver 2 picks the alliance (operator 2026-12-02; was driver 1).
+        if (gamepad2.x) alliance = Alliance.BLUE;
+        if (gamepad2.b) alliance = Alliance.RED;
         if (pinpointGuard.update()) {
             restorePose();
         }
         out.addData("pinpoint", pinpointGuard.status());
-        out.addData("alliance (X blue, B red)", alliance);
-        out.addData("D1", "LT scoopula, RT shoot, hold SHARE = relocalize (corner, facing your wall), OPTIONS = "
-                + "field-centric re-zero (" + (SystemConstants.TeleOp.FIELD_CENTRIC ? "field" : "robot") + "-centric now)");
+        out.addData("alliance (D2: X blue, B red)", alliance);
+        // Controls 2026-12-02 (operator). The SCUF's right back paddle must be programmed to Y / TRIANGLE: a paddle
+        // reports as whatever button it is mapped to, the SDK never sees a "paddle". SHARE / BACK still works too.
+        out.addData("D1", "LT intake, LB reverse intake, RT force shoot, RB scoopula, hold right paddle (Y) = "
+                + "relocalize, OPTIONS = field-centric re-zero ("
+                + (SystemConstants.TeleOp.FIELD_CENTRIC ? "field" : "robot") + "-centric now)");
         out.addData("D2", "d-pad aim L/R + speed U/D, OPTIONS shooter lock, SHARE clear");
         out.update();
     }
@@ -181,7 +156,6 @@ public class TeleOp extends OpMode {
         }
         prevD1Options = d1Options;
         if (SystemConstants.TeleOp.FIELD_CENTRIC) {
-            // The stick is in the drivers' frame; turn it into the robot's: rotate by (drivers' heading - robot's).
             double a = driversHeading(fieldCentricOffset) - pose.heading();
             double c = Math.cos(a), s = Math.sin(a);
             double rf = forward * c - left * s;
@@ -194,8 +168,6 @@ public class TeleOp extends OpMode {
         lastTurn = turn;
         follower.manual(forward, left, turn);
         follower.update();
-        // Heading not moving by a single bit while turning hard = frozen Pinpoint: rumble once (works with
-        // telemetry off) and say so below. Recovery is a restart of TeleOp with the robot still.
         boolean frozen = pinpointGuard.frozenWhileTurning(pose.heading(), turn);
         if (frozen && !frozenWarned) {
             gamepad1.rumble(600);
@@ -215,16 +187,15 @@ public class TeleOp extends OpMode {
         shooterSystem.setLockForward(lockForward);
         shooterSystem.setZoneAutoShoot(!lockForward);
         shooterSystem.setAimOffsets(offsets.goalDx(), offsets.goalDy(), offsets.speedOffset());
-        // Right trigger held = shoot now: gate open, flywheel at full target, intake feeding (below).
         shooterSystem.setManualShoot(gamepad1.right_trigger > 0.5);
-        // Shooter first, so the intake follows this loop's SHOOT decision, not last loop's.
         shooterSystem.update();
         if(shooterSystem.shooting()){
-            intake.update(false, true); //just sends intake command that's overridable
+            intake.update(false, true);
         }else {
-            intake.update(gamepad1.left_bumper, gamepad1.right_bumper);
+            // LB = reverse (wins if both are held), LT = intake.
+            intake.update(gamepad1.left_bumper, gamepad1.left_trigger > 0.5);
         }
-        scoopula.update(gamepad1.left_trigger > 0.5);
+        scoopula.update(gamepad1.right_bumper);
     }
 
     private void addTelemetry(Pose pose, boolean frozen) {
@@ -271,15 +242,10 @@ public class TeleOp extends OpMode {
         out.update();
     }
 
-    /**
-     * Where the drive sticks (left x/y, right x) are read from. Driver 1's gamepad here;
-     * diagnostics/swerve/TeleDriveProbe feeds laptop-scripted sticks through the same drive code.
-     */
     protected Gamepad driveSticks() {
         return gamepad1;
     }
 
-    /** False skips the shooter, intake, scoopula and driver 2 (TeleDriveProbe: drivetrain only). */
     protected boolean mechanismsEnabled() {
         return true;
     }
@@ -288,17 +254,14 @@ public class TeleOp extends OpMode {
         return follower;
     }
 
-    /** Heading-hold target (rad), NaN while not holding. */
     protected double headingHoldTargetRad() {
         return holdTargetRad;
     }
 
-    /** {forward, left, turn} handed to follower.manual on the last loop. */
     protected double[] lastDriveCommand() {
         return new double[] {lastForward, lastLeft, lastTurn};
     }
 
-    /** Driver 2: aim offsets on the d-pad, shooter lock on OPTIONS, clear on SHARE. Rising edges only. */
     private void driver2() {
         boolean left = gamepad2.dpad_left, right = gamepad2.dpad_right;
         boolean up = gamepad2.dpad_up, down = gamepad2.dpad_down;
@@ -312,7 +275,6 @@ public class TeleOp extends OpMode {
         if (share && !prevShare) offsets.reset();
         if (options && !prevOptions) {
             lockForward = !lockForward;
-            // Both drivers feel it: two blips = lock on, one = off.
             gamepad1.rumbleBlips(lockForward ? 2 : 1);
             gamepad2.rumbleBlips(lockForward ? 2 : 1);
         }
@@ -324,14 +286,7 @@ public class TeleOp extends OpMode {
         prevShare = share;
     }
 
-    /**
-     * Shooter lock: turn so the (straight-ahead) shooter faces the goal. The pollen turret sits on the robot's
-     * centre line, so pointing the heading from the robot centre at the goal lines the shot up. Aimed from the
-     * lead pose (PredictiveAiming), so it leads a moving robot like the turret does. Controller: Foresight's
-     * heading shape - P on the heading projected ahead by the braking lookahead - so it slows before it arrives.
-     */
     private double aimTurn(Pose pose) {
-        // SOTM off (SystemConstants.PredictiveAiming.SOTM_ENABLED): aim from where the robot is, no lead.
         Pose lead = SystemConstants.PredictiveAiming.SOTM_ENABLED ? predictor.leadPose()
                 : predictor.leadPose(SystemConstants.PredictiveAiming.CENTER, 0);
         Pose goal = shooterSystem.goal(lead);
@@ -345,10 +300,6 @@ public class TeleOp extends OpMode {
         return Math.max(-max, Math.min(max, SystemConstants.TeleOp.AIM_KP * err));
     }
 
-    /**
-     * Heading hold while driving (SystemConstants.TeleOp.HEADING_HOLD): returns the turn command - the stick's own
-     * when the hold is not active. Robot-frame vs field-frame sticks do not matter: it only looks at magnitude.
-     */
     private double headingHoldTurn(Pose pose, double forward, double left, double stickTurn) {
         if (Math.abs(stickTurn) >= SystemConstants.TeleOp.HOLD_STICK_DEADBAND) {
             sinceTurnStick.reset();
@@ -363,7 +314,7 @@ public class TeleOp extends OpMode {
         if (Double.isNaN(holdTargetRad)) {
             if (sinceTurnStick.seconds() < SystemConstants.TeleOp.HOLD_CAPTURE_S
                     && Math.abs(w) > Math.toRadians(SystemConstants.TeleOp.HOLD_CAPTURE_RATE_DEG_S)) {
-                return stickTurn;   // still coasting out of a stick turn: let it finish, then hold where it ends
+                return stickTurn;
             }
             holdTargetRad = pose.heading();
         }
@@ -374,15 +325,9 @@ public class TeleOp extends OpMode {
         return Math.max(-max, Math.min(max, SystemConstants.TeleOp.HOLD_KP * err));
     }
 
-    /**
-     * Driver 1 relocalize, on BACK (SHARE on a PS pad - the SDK reports both from one button):
-     * press -> the turret parks at Turret.RESET_POSE so it does not stick out past the back; back into the corner;
-     * release after at least RELOCALIZE_HOLD_S -> the pose is set to the spot; the turret resumes tracking
-     * RESET_TIMER_SEC after the release (time to drive off the wall). A shorter press only parks and resumes.
-     * Until 2026-11-23 the park / resume calls were swapped: the turret sat parked except for 2 s after a relocalize.
-     */
     private void relocalize(Pose pose) {
-        boolean held = gamepad1.back;
+        // Right back paddle, programmed to Y / TRIANGLE on the SCUF; SHARE / BACK as before, as a backup.
+        boolean held = gamepad1.y || gamepad1.back;
         boolean released = !held && relocalizeHeldPrev;
         if (held && !relocalizeHeldPrev) {
             relocalizeHeld.reset();
@@ -397,8 +342,8 @@ public class TeleOp extends OpMode {
         if (released && !relocalizeDone && relocalizeHeld.seconds() >= SystemConstants.TeleOp.RELOCALIZE_HOLD_S) {
             Pose spot = relocalizePose();
             follower.setPose(spot);
-            fieldCentricOffset = 0;   // the heading is exact again: the drivers' frame needs no re-zero
-            holdTargetRad = Double.NaN;   // the heading jumped: never hold a target from the old frame
+            fieldCentricOffset = 0;
+            holdTargetRad = Double.NaN;
             relocalizeDone = true;
             gamepad1.rumble(400);
             relocalizeNote = String.format(java.util.Locale.US, "set to (%.1f, %.1f, %.0f deg), was (%.1f, %.1f, %.0f deg)",
@@ -411,15 +356,10 @@ public class TeleOp extends OpMode {
         relocalizeHeldPrev = held;
     }
 
-    /**
-     * The field heading that is "stick forward" for this alliance's drivers: away from their wall - red stands at
-     * x = 0 looking toward +x (0 rad), blue at the far x wall looking toward -x (pi) - plus the re-zero offset.
-     */
     private double driversHeading(double offset) {
         return (alliance == Alliance.BLUE ? Math.PI : 0) + offset;
     }
 
-    /** The relocalize spot: SystemConstants.TeleOp.RELOCALIZE_* in the red frame, rotated 180 deg for blue. */
     private Pose relocalizePose() {
         double x = SystemConstants.TeleOp.RELOCALIZE_X;
         double y = SystemConstants.TeleOp.RELOCALIZE_Y;
@@ -431,7 +371,6 @@ public class TeleOp extends OpMode {
         return new Pose(x, y, AngleUnit.normalizeRadians(h));
     }
 
-    /** After the init IMU reset: the auto's pose if there was one, else the reset's 0,0,0 stands. */
     private void restorePose() {
         if (autoEndPose != null) {
             follower.setPose(autoEndPose);

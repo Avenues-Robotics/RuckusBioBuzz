@@ -75,8 +75,9 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                         TRANSLATION_PRIORITY 0.75 (vendored Swerve; manual only, unmeasured on the robot)
 │                                         telemetry throttled (TELEMETRY_INTERVAL_MS) and shows loop Hz = 1/mean(dt), dt mean/p90;
 │                                         flywheel velocity + turret servo writes deduped, color read throttled - all through
-│                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-11-15, class javadoc):
-│                                         D1 drive/intake/shoot/scoopula/relocalize, D2 aim offsets + SHOOTER LOCK (turret forward,
+│                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-12-02; class javadoc removed 2026-12-02, see init_loop telemetry):
+│                                         D1 LT intake / LB reverse / RT force shoot / RB scoopula / Y (SCUF right paddle) or SHARE relocalize,
+│                                         D2 alliance at init (X blue, B red), aim offsets + SHOOTER LOCK (turret forward,
 │                                         heading auto-aims, no zone); in-zone auto-shoot is TeleOp-only (Shooter.zoneAutoShoot)
 ├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
 │   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos

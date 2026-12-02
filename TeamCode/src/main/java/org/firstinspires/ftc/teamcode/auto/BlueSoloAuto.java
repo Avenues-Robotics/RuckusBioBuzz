@@ -20,6 +20,7 @@ import org.firstinspires.ftc.teamcode.AutoConstants;
 import org.firstinspires.ftc.teamcode.auto.modules.AutoMechanisms;
 import org.firstinspires.ftc.teamcode.auto.modules.PathStep;
 import org.firstinspires.ftc.teamcode.auto.modules.CameraPick;
+import org.firstinspires.ftc.teamcode.auto.modules.FlowerWiggle;
 import org.firstinspires.ftc.teamcode.auto.modules.TurnInPlace;
 import org.firstinspires.ftc.teamcode.helpers.Alliance;
 import org.firstinspires.ftc.teamcode.helpers.PinpointGuard;
@@ -58,6 +59,8 @@ public class BlueSoloAuto extends OpMode {
     // Turn first (runTurnStep): where the robot turns, and whether it is still backing off a wall to get there.
     private Pose turnClearPose;
     private boolean turnBackingOff;
+    // Flower wiggle (runWiggleStep): the back-and-forth in progress, null when off.
+    private FlowerWiggle wiggle;
 
     private AutoPath activePath;
     private int sequenceIndex;
@@ -410,6 +413,22 @@ public class BlueSoloAuto extends OpMode {
         }
     }
 
+    /**
+     * Flower wiggle (auto/modules/FlowerWiggle): back straight out of the FLOWER and in again, scoopula down, so the
+     * POLLEN falls. {@code insertPose} is the path's planned end, so the robot pushes back in to it even when the
+     * stall guard stopped the path short. FLOWER_WIGGLE_CYCLES 0 skips the step.
+     */
+    private void runWiggleStep(Pose insertPose) {
+        if (!stepStarted) {
+            wiggle = AutoConstants.Autonomous.FLOWER_WIGGLE_CYCLES > 0 ? new FlowerWiggle(insertPose) : null;
+            stepStarted = true;
+        }
+        if (wiggle == null || wiggle.update(follower, System.currentTimeMillis())) {
+            wiggle = null;
+            advanceSequence();
+        }
+    }
+
     private void runSequence() {
         if (pathFinished) {
             return;
@@ -429,35 +448,44 @@ public class BlueSoloAuto extends OpMode {
         followPathStep(chain2, 1.000);
         break;
       case 4:
-        runTimedEventStep("Shoot", shootTimeMs);
+        // Hand-wired 2026-12-02 (re-apply after a visualizer export): back-and-forth in the first FLOWER, scoopula down.
+        runWiggleStep(POINT_3.toPose());
         break;
       case 5:
-        followPathStep(chain3, 1.000);
+        runTimedEventStep("Shoot", shootTimeMs);
         break;
       case 6:
-        runWaitStep(2000L);
+        followPathStep(chain3, 1.000);
         break;
       case 7:
-        followPickStep(chain4, chain4Pick, 1.000);
+        runWaitStep(2000L);
         break;
       case 8:
+        followPickStep(chain4, chain4Pick, 1.000);
+        break;
+      case 9:
         // Back off the wall and turn BEFORE the shot (operator 2026-11-23): facing the wall, the hive is
         // straight behind the robot - the turret's wrap - so the wall shot could hang unaimed or unwind.
         runTurnStep(0.000, start -> chain5 = buildChain5(start));
         break;
-      case 9:
-        runTimedEventStep("Shoot", shootTimeMs);
-        break;
       case 10:
-        followPathStep(chain5, 1.000);
+        runTimedEventStep("Shoot", shootTimeMs);
         break;
       case 11:
-        followPathStep(chain6, 1.000);
+        followPathStep(chain5, 1.000);
         break;
       case 12:
-        runTimedEventStep("Shoot", shootTimeMs);
+        // Hand-wired 2026-12-02 (re-apply after a visualizer export): the robot used to leave this FLOWER the moment
+        // it arrived (path 7 started at once). Back-and-forth in it first, scoopula down.
+        runWiggleStep(POINT_6.toPose());
         break;
       case 13:
+        followPathStep(chain6, 1.000);
+        break;
+      case 14:
+        runTimedEventStep("Shoot", shootTimeMs);
+        break;
+      case 15:
         followPathStep(chain7, 1.000);
         break;
             default:

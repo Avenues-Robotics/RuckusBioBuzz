@@ -81,6 +81,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                         heading auto-aims, no zone); in-zone auto-shoot is TeleOp-only (Shooter.zoneAutoShoot)
 ├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
 │   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos
+│   ├── modules/FlowerWiggle.java        back-and-forth at each FLOWER, scoopula down (hand-wired steps 4 + 12 in both autos, 2026-12-02)
 │   ├── legacy/{shortAutoRed,redOption2,ExampleSwerveAuto}.java   older autos
 │   └── visualizerAutos/*.pp             visualizer sources: Red/BlueSoloAuto.pp (rebuilt from the Java 2026-11-15, export reproduces
 │                                        the autos token-for-token; BLUE is NOT a pure mirror). A re-export drops the hand-wiring

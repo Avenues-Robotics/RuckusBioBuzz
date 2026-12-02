@@ -21,6 +21,12 @@ public final class AutoConstants {
         // auto (ideal following): 5 -> 3 unwinds. AutoMechanisms.update.
         public static boolean PRE_AIM = true;
         public static double SCOOPULA_TRANSITION_TIME = 300; //ms
+        // Flower wiggle (auto/modules/FlowerWiggle, operator 2026-12-02): at each FLOWER, with the scoopula down, back
+        // straight out BACK_IN and push in again CYCLES times so all the POLLEN falls. 0 cycles = off. ESTIMATES, not
+        // tuned on the robot: each flower costs about 2 x CYCLES x HALF_MS (1.4 s at 2 x 350 ms) of AUTO time.
+        public static int FLOWER_WIGGLE_CYCLES = 2;
+        public static double FLOWER_WIGGLE_BACK_IN = 1.5;
+        public static double FLOWER_WIGGLE_HALF_MS = 350;
         // Camera pick on path 5 (auto/modules/CameraPick, operator 2026-11-23). RED frame, inches; blue mirrors.
         // At PICK_Y on the way down, one frame's clumps are projected onto the audience wall and the robot is
         // re-routed into the biggest, ending pressed against the wall at (pick x, WALL_Y) heading 270, then shoots.

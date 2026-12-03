@@ -26,6 +26,7 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.systems.ColorCheck;
 import org.firstinspires.ftc.teamcode.systems.Flywheel;
 import org.firstinspires.ftc.teamcode.systems.Intake;
+import org.firstinspires.ftc.teamcode.systems.Scoopula;
 import org.firstinspires.ftc.teamcode.systems.Shooter;
 import org.firstinspires.ftc.teamcode.systems.Turret;
 
@@ -51,7 +52,7 @@ import java.util.Map;
  * response, shot / synthetic-disturbance recovery, feed-forward sweep, idle fraction), the
  * shooting sequence ({@code shooter.java}'s gate logic: entry band, hold band, minimum open time,
  * fed by the shipped intake), both turret servos (center, direction, gear ratio, mount offset),
- * the gate and scoopula servo positions, and the intake (color thresholds with labelled samples,
+ * the gate servo positions, the scoopula's timed moves (continuous-rotation servo), and the intake (color thresholds with labelled samples,
  * reverse brake, per-motor direction, live reject check through the shipped {@link Intake} class). The drivetrain is
  * never touched: swerve tuning stays in Swerve Bring-Up.
  *
@@ -105,7 +106,19 @@ public class MechanismTuner extends OpMode {
 
     private final Wheel[] wheels = new Wheel[2];
     private final TurretCal[] turrets = new TurretCal[2];
-    private final ServoCal[] servos = new ServoCal[2];
+    private final ServoCal[] servos = new ServoCal[1];
+
+    // Scoopula: CONTINUOUS-ROTATION servo, no sensor (2026-12-03) - timed moves through the shipped
+    // systems/Scoopula. Modes: OFF, NUDGE (raw power for a few ms), TIME (raw power until the operator
+    // says it arrived: the elapsed ms becomes the move time), MOVE (the shipped down/up logic).
+    static final long SCOOP_TIME_CAP_NS = 4_000_000_000L;
+    private Scoopula scoop;
+    private String scoopError = "";
+    private String scoopMode = "OFF";
+    private boolean scoopDown;           // MOVE: direction; TIME: which move is being timed
+    private long scoopEndNs, scoopStartNs;
+    private double scoopLastTimedMs = Double.NaN;
+    private double origScoopDownPower, origScoopDownMs, origScoopUpPower, origScoopUpMs, origScoopDownHold, origScoopUpHold;
 
     private Intake intakeSys;
     private PortMotorTest portTest;
@@ -231,8 +244,18 @@ public class MechanismTuner extends OpMode {
 
         servos[0] = new ServoCal("gate", "turretGate", "gate",
                 new String[]{"open", "openPos", "close", "closePos"});
-        servos[1] = new ServoCal("scoopula", "scoopula", "scoopula",
-                new String[]{"scoop", "scoopPos", "unscoop", "unscoopPos"});
+        try {
+            scoop = new Scoopula(hardwareMap);
+        } catch (RuntimeException e) {
+            scoop = null;
+            scoopError = "no continuous-rotation servo named scoopula (" + shortError(e) + ")";
+        }
+        origScoopDownPower = SystemConstants.Scoopula.SCOOP_DOWN_POWER;
+        origScoopDownMs = SystemConstants.Scoopula.SCOOP_DOWN_MS;
+        origScoopUpPower = SystemConstants.Scoopula.SCOOP_UP_POWER;
+        origScoopUpMs = SystemConstants.Scoopula.SCOOP_UP_MS;
+        origScoopDownHold = SystemConstants.Scoopula.SCOOP_DOWN_HOLD;
+        origScoopUpHold = SystemConstants.Scoopula.SCOOP_UP_HOLD;
 
         origRedOverBlue = SystemConstants.ColorCheck.RED_OVER_BLUE;
         origBlueOverRed = SystemConstants.ColorCheck.BLUE_OVER_RED;
@@ -310,6 +333,12 @@ public class MechanismTuner extends OpMode {
         SystemConstants.Intake.INTAKE_RIGHT_REVERSED = origIntakeRightRev;
         SystemConstants.Zone.mapPollen = origMapPollen;
         SystemConstants.Zone.mapNectar = origMapNectar;
+        SystemConstants.Scoopula.SCOOP_DOWN_POWER = origScoopDownPower;
+        SystemConstants.Scoopula.SCOOP_DOWN_MS = origScoopDownMs;
+        SystemConstants.Scoopula.SCOOP_UP_POWER = origScoopUpPower;
+        SystemConstants.Scoopula.SCOOP_UP_MS = origScoopUpMs;
+        SystemConstants.Scoopula.SCOOP_DOWN_HOLD = origScoopDownHold;
+        SystemConstants.Scoopula.SCOOP_UP_HOLD = origScoopUpHold;
         SystemConstants.Zone.xQuality = origXQuality;
         SystemConstants.Zone.yQuality = origYQuality;
         SystemConstants.Zone.yOffsetPollen = origOffPollen;
@@ -357,7 +386,8 @@ public class MechanismTuner extends OpMode {
         }
 
         portTest.update(now, slow);
-        boolean anythingMoving = breakIn || !intakeTest.isEmpty() || portTest.running()
+        updateScoop(now);
+        boolean anythingMoving = breakIn || !intakeTest.isEmpty() || portTest.running() || !"OFF".equals(scoopMode)
                 || (intakeSys != null && !"OFF".equals(intakeMode));
         for (Wheel w : wheels) {
             w.update(now);
@@ -466,6 +496,9 @@ public class MechanismTuner extends OpMode {
         if (portTest.running()) {
             telemetry.addData("Motor port test", "RUNNING - see /tune Motor ports tab");
         }
+        if (!"OFF".equals(scoopMode)) {
+            telemetry.addData("Scoopula", scoopMode + "  power " + (scoop == null ? "-" : FlyRecorder.r(scoop.power(), 2)));
+        }
         telemetry.addData("Message", message);
         telemetry.update();
     }
@@ -477,6 +510,7 @@ public class MechanismTuner extends OpMode {
             case "fly": case "flyPower": case "step": case "kick": case "ffSweep":
             case "turretPos": case "turretDeg": case "servoPos": case "gatePulse": case "intake": case "intakeTest":
             case "shoot": case "breakInStart": case "regAim": case "regSpinFit": case "motorPort":
+            case "scoopNudge": case "scoopTime": case "scoopMove":
                 return true;
             default:
                 return false;
@@ -750,6 +784,87 @@ public class MechanismTuner extends OpMode {
                 }
                 s.marks.put(as, Double.isNaN(s.pos) ? null : s.pos);
                 message = s.name + " '" + as + "' marked at " + FlyRecorder.r(s.pos, 3) + ".";
+                break;
+            }
+            // ---- scoopula (continuous rotation, timed moves)
+            case "scoopParams": {
+                SystemConstants.Scoopula.SCOOP_DOWN_POWER = clamp(num(c, "downPower", SystemConstants.Scoopula.SCOOP_DOWN_POWER), -1, 1);
+                SystemConstants.Scoopula.SCOOP_DOWN_MS = clamp(num(c, "downMs", SystemConstants.Scoopula.SCOOP_DOWN_MS), 0, 4000);
+                SystemConstants.Scoopula.SCOOP_UP_POWER = clamp(num(c, "upPower", SystemConstants.Scoopula.SCOOP_UP_POWER), -1, 1);
+                SystemConstants.Scoopula.SCOOP_UP_MS = clamp(num(c, "upMs", SystemConstants.Scoopula.SCOOP_UP_MS), 0, 4000);
+                SystemConstants.Scoopula.SCOOP_DOWN_HOLD = clamp(num(c, "downHold", SystemConstants.Scoopula.SCOOP_DOWN_HOLD), -1, 1);
+                SystemConstants.Scoopula.SCOOP_UP_HOLD = clamp(num(c, "upHold", SystemConstants.Scoopula.SCOOP_UP_HOLD), -1, 1);
+                message = "Scoopula values applied" + (Scoopula.calibrated() ? "." : " (not calibrated yet: a power and a time each way).")
+                        + " (tool only until exported)";
+                break;
+            }
+            case "scoopNudge": {
+                requireScoop();
+                double p = clamp(num(c, "power", 0), -1, 1);
+                double ms = clamp(num(c, "ms", 100), 20, 1000);
+                scoop.setRawPower(p);
+                scoopMode = "NUDGE";
+                scoopEndNs = System.nanoTime() + (long) (ms * 1e6);
+                message = "Scoopula nudge: power " + FlyRecorder.r(p, 2) + " for " + FlyRecorder.r(ms, 0) + " ms.";
+                break;
+            }
+            case "scoopTime": {
+                requireScoop();
+                boolean down = "down".equals(c.get("dir"));
+                double p = down ? SystemConstants.Scoopula.SCOOP_DOWN_POWER : SystemConstants.Scoopula.SCOOP_UP_POWER;
+                if (p == 0) {
+                    message = "scoopTime: set the " + (down ? "down" : "up") + " power first (not 0).";
+                    break;
+                }
+                scoop.setRawPower(p);
+                scoopMode = "TIME";
+                scoopDown = down;
+                scoopStartNs = System.nanoTime();
+                message = "Timing the " + (down ? "DOWN" : "UP") + " move at power " + FlyRecorder.r(p, 2)
+                        + ": press Arrived the moment it gets there.";
+                break;
+            }
+            case "scoopStop": {
+                if ("TIME".equals(scoopMode) && num(c, "arrived", 0) > 0) {
+                    double ms = (System.nanoTime() - scoopStartNs) / 1e6;
+                    scoopLastTimedMs = ms;
+                    if (scoopDown) {
+                        SystemConstants.Scoopula.SCOOP_DOWN_MS = Math.round(ms);
+                    } else {
+                        SystemConstants.Scoopula.SCOOP_UP_MS = Math.round(ms);
+                    }
+                    stopScoop();
+                    if (scoop != null) {
+                        scoop.assume(scoopDown);
+                    }
+                    message = "Scoopula " + (scoopDown ? "DOWN" : "UP") + " move timed at " + FlyRecorder.r(ms, 0)
+                            + " ms (includes your reaction time). (tool only until exported)";
+                } else {
+                    stopScoop();
+                    message = "Scoopula stopped.";
+                }
+                break;
+            }
+            case "scoopMove": {
+                requireScoop();
+                if (!Scoopula.calibrated()) {
+                    message = "scoopMove: time both moves first (a power and a time each way).";
+                    break;
+                }
+                if (!"MOVE".equals(scoopMode)) {
+                    scoop.stop();   // a fresh dt for the shipped logic
+                }
+                scoopDown = "down".equals(c.get("dir"));
+                scoopMode = "MOVE";
+                message = "Scoopula " + (scoopDown ? "DOWN" : "UP") + " with the shipped logic (estimate "
+                        + FlyRecorder.r(scoop.estimate(), 2) + " -> " + (scoopDown ? 1 : 0) + "), then its hold power.";
+                break;
+            }
+            case "scoopAssume": {
+                requireScoop();
+                boolean down = "down".equals(c.get("at"));
+                scoop.assume(down);
+                message = "Scoopula estimate set to " + (down ? "DOWN" : "UP") + ".";
                 break;
             }
             case "gatePulse": {
@@ -1148,6 +1263,7 @@ public class MechanismTuner extends OpMode {
         if (breakIn) {
             endBreakIn("everything stopped");
         }
+        stopScoop();
         if (!stopIntake) return;
         endIntakeTest();
         if (intakeSys != null) {
@@ -1598,7 +1714,43 @@ public class MechanismTuner extends OpMode {
         for (ServoCal s : servos) {
             if (s.name.equals(n)) return s;
         }
-        throw new IllegalArgumentException("name= must be gate or scoopula");
+        throw new IllegalArgumentException("name= must be gate (the scoopula is a CR servo: scoop* commands)");
+    }
+
+    private void requireScoop() {
+        if (scoop == null) throw new IllegalStateException(scoopError);
+    }
+
+    private void updateScoop(long now) {
+        if (scoop == null) {
+            return;
+        }
+        switch (scoopMode) {
+            case "NUDGE":
+                if (now >= scoopEndNs) {
+                    stopScoop();
+                }
+                break;
+            case "TIME":
+                if (now - scoopStartNs >= SCOOP_TIME_CAP_NS) {
+                    stopScoop();
+                    message = "Scoopula timing stopped at the " + (SCOOP_TIME_CAP_NS / 1_000_000_000L)
+                            + " s cap: nothing recorded. Check the power and its sign.";
+                }
+                break;
+            case "MOVE":
+                scoop.update(scoopDown);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void stopScoop() {
+        scoopMode = "OFF";
+        if (scoop != null) {
+            scoop.stop();
+        }
     }
 
     // ------------------------------------------------------------------------- flywheel
@@ -2488,6 +2640,22 @@ public class MechanismTuner extends OpMode {
         }
         sb.append(']');
 
+        sb.append(",\"scoop\":{\"ok\":").append(scoop != null)
+                .append(",\"error\":\"").append(TuningHub.esc(scoopError))
+                .append("\",\"mode\":\"").append(scoopMode)
+                .append("\",\"down\":").append(scoopDown)
+                .append(",\"power\":").append(scoop == null ? 0 : FlyRecorder.r(scoop.power(), 3))
+                .append(",\"est\":").append(scoop == null ? 0 : FlyRecorder.r(scoop.estimate(), 3))
+                .append(",\"timingMs\":").append("TIME".equals(scoopMode) ? FlyRecorder.r((System.nanoTime() - scoopStartNs) / 1e6, 0) : "null")
+                .append(",\"lastTimedMs\":").append(nanToNull(scoopLastTimedMs, 0))
+                .append(",\"calibrated\":").append(Scoopula.calibrated())
+                .append(",\"downPower\":").append(SystemConstants.Scoopula.SCOOP_DOWN_POWER)
+                .append(",\"downMs\":").append(SystemConstants.Scoopula.SCOOP_DOWN_MS)
+                .append(",\"upPower\":").append(SystemConstants.Scoopula.SCOOP_UP_POWER)
+                .append(",\"upMs\":").append(SystemConstants.Scoopula.SCOOP_UP_MS)
+                .append(",\"downHold\":").append(SystemConstants.Scoopula.SCOOP_DOWN_HOLD)
+                .append(",\"upHold\":").append(SystemConstants.Scoopula.SCOOP_UP_HOLD).append('}');
+
         sb.append(",\"intake\":{\"ok\":").append(intakeSys != null)
                 .append(",\"error\":\"").append(TuningHub.esc(intakeError))
                 .append("\",\"mode\":\"").append(intakeMode)
@@ -2642,6 +2810,13 @@ public class MechanismTuner extends OpMode {
         out.add(new String[]{rg, "POLLEN_RANGE", reg.rangeSource(0), REGRESSION_FILE});
         out.add(new String[]{rg, "NECTAR_COEFFS", reg.coeffSource(1), REGRESSION_FILE});
         out.add(new String[]{rg, "NECTAR_RANGE", reg.rangeSource(1), REGRESSION_FILE});
+        String sc = "scoopula";
+        out.add(new String[]{sc, "SCOOP_DOWN_POWER", trim(SystemConstants.Scoopula.SCOOP_DOWN_POWER)});
+        out.add(new String[]{sc, "SCOOP_DOWN_MS", trim(SystemConstants.Scoopula.SCOOP_DOWN_MS)});
+        out.add(new String[]{sc, "SCOOP_UP_POWER", trim(SystemConstants.Scoopula.SCOOP_UP_POWER)});
+        out.add(new String[]{sc, "SCOOP_UP_MS", trim(SystemConstants.Scoopula.SCOOP_UP_MS)});
+        out.add(new String[]{sc, "SCOOP_DOWN_HOLD", trim(SystemConstants.Scoopula.SCOOP_DOWN_HOLD)});
+        out.add(new String[]{sc, "SCOOP_UP_HOLD", trim(SystemConstants.Scoopula.SCOOP_UP_HOLD)});
         for (ServoCal s : servos) {
             for (Map.Entry<String, Double> m : s.marks.entrySet()) {
                 if (m.getValue() != null) {

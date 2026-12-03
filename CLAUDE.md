@@ -87,7 +87,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                        the autos token-for-token; BLUE is NOT a pure mirror). A re-export drops the hand-wiring
 │                                        (AutoMechanisms, AutoConstants durations, eventDone hook): transplant statics + buildPaths only
 ├── modules/                             compute only, no hardware: predictiveAiming, shootingRegression, zoneCheck
-├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula
+├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03)
 ├── helpers/                             HivePosition, Alliance, PoseStorage (autos clear at init + save in stop(), TeleOp init take()s it once),
 │                                        AimOffsets (driver 2's coach-perspective aim shift + flywheel offset; host check AimOffsetsCheck.java)
 ├── field/biobuzz_field.json             BIOBUZZ obstacles - ONE source: the visualizer imports it, the bring-up field fence loads it
@@ -99,7 +99,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                        own powers through the swerve mixer's limits), /field + logcat AutoDryRun. Path timing is sim-only
 ├── diagnostics/tuning/                  DIAGNOSTIC ONLY — "Mechanism Tuner" OpMode + /tune dashboard: flywheel PIDF
 │                                         (step / kick / shot recovery / ff sweep, step-trial overlay), shooter gate
-│                                         sequence + idle fraction, turrets (+offsets), gate, scoopula, intake color + brake, intake motor direction, intake break-in, shooting-zone map editor (shows the robot's live cell);
+│                                         sequence + idle fraction, turrets (+offsets), gate, scoopula (CR: nudge, time each move with Arrived, test, holds), intake color + brake, intake motor direction, intake break-in, shooting-zone map editor (shows the robot's live cell);
 │                                         app-level operator banners (/tune/notify, notify.js - also on /swerve)
 ├── diagnostics/swerve/                  DIAGNOSTIC ONLY — never ships
 │   ├── SwerveBringUp.java               (~193 KB) bring-up OpMode + HTTP server

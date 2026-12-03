@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.hardware.ColorSensor;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -332,7 +333,7 @@ public class PreMatchSystemCheck extends OpMode {
         if (device(Servo.class, "turretGate", "shooter gate") != null) {
             shooterGate = new Gate(hardwareMap);
         }
-        if (device(Servo.class, "scoopula", "scoopula") != null) {
+        if (device(CRServo.class, "scoopula", "scoopula") != null) {
             scoopula = new Scoopula(hardwareMap);
         }
 
@@ -424,9 +425,7 @@ public class PreMatchSystemCheck extends OpMode {
                 }
                 break;
             case SCOOPULA:
-                if (scoopula != null && scoopula.positionsSet()) {
-                    scoopula.update(true);
-                }
+                // Continuous-rotation servo, timed moves: driven every loop in runMechanismStep.
                 break;
         }
     }
@@ -454,10 +453,9 @@ public class PreMatchSystemCheck extends OpMode {
                 }
                 break;
             case SCOOPULA:
-                if (!servoReturned && stepTimer.seconds() >= step.seconds / 2
-                        && scoopula != null && scoopula.positionsSet()) {
-                    scoopula.update(false);
-                    servoReturned = true;
+                // Down for the first half, up for the second (timed moves need update() every loop).
+                if (scoopula != null && Scoopula.calibrated()) {
+                    scoopula.update(stepTimer.seconds() < step.seconds / 2);
                 }
                 break;
             default:
@@ -505,8 +503,8 @@ public class PreMatchSystemCheck extends OpMode {
                         "should have opened, then closed");
                 break;
             case SCOOPULA:
-                judgeServo("Scoopula", scoopula != null, scoopula != null && scoopula.positionsSet(),
-                        "should have scooped, then stowed");
+                judgeServo("Scoopula", scoopula != null, scoopula != null && Scoopula.calibrated(),
+                        "should have gone down, then back up (timed moves)");
                 break;
         }
         lastStepResult = step.label + " done";
@@ -583,7 +581,7 @@ public class PreMatchSystemCheck extends OpMode {
         if (!present) {
             mechanismResults.add(name + ": SKIPPED (missing)");
         } else if (!positionsSet) {
-            addWarning(name + " positions are still placeholders (both ends equal); not moved. "
+            addWarning(name + " is not calibrated yet (placeholder values); not moved. "
                     + "Set them with the Mechanism Tuner.");
             mechanismResults.add(name + ": SKIPPED (positions not set)");
         } else {
@@ -834,7 +832,7 @@ public class PreMatchSystemCheck extends OpMode {
         INTAKE("Intake run", 0.6),
         TURRETS("Turrets to centre", 0.8),
         GATE("Gate open / close", 0.8),
-        SCOOPULA("Scoopula scoop / stow", 0.8);
+        SCOOPULA("Scoopula down / up", 3.0);
 
         final String label;
         final double seconds;

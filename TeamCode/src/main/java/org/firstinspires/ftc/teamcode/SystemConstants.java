@@ -223,8 +223,15 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class Scoopula {
-        public static double scoopPos = 0;
-        public static double unscoopPos = 0;
+        // CONTINUOUS-ROTATION servo, no position sensor (operator 2026-12-03): down / up are timed moves
+        // (systems/Scoopula). Powers are signed (whichever sign moves it that way); times in ms. All 0 = not
+        // calibrated, the scoopula does not move. Set on /tune (Turrets & servos tab), exported by mechtune.py.
+        public static double SCOOP_DOWN_POWER = 0;
+        public static double SCOOP_DOWN_MS = 0;
+        public static double SCOOP_UP_POWER = 0;
+        public static double SCOOP_UP_MS = 0;
+        public static double SCOOP_DOWN_HOLD = 0;   // power once down (e.g. a little toward down to keep the wedge on the tiles)
+        public static double SCOOP_UP_HOLD = 0;     // power once up (e.g. a little toward up if it sags)
     }
 
     @Config

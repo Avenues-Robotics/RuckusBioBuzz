@@ -427,10 +427,53 @@
     <div class="grid" id="turretCards"></div>
   </section>
   <section>
-    <h2>Gate and scoopula</h2>
-    <p class="hint" style="margin-top:0">Both are currently <b>0 / 0</b> in shipped code (<code>gate.openPos/closePos</code>,
-      <code>scoopula.scoopPos/unscoopPos</code>). Move the servo until it is where it belongs, then mark it.</p>
+    <h2>Gate</h2>
+    <p class="hint" style="margin-top:0">A positional servo (<code>gate.openPos/closePos</code>). Move it until it is
+      where it belongs, then mark it.</p>
     <div class="grid" id="servoCards"></div>
+  </section>
+  <section>
+    <h2>Scoopula (continuous-rotation servo, timed moves)</h2>
+    <p class="hint" style="margin-top:0">A continuous-rotation servo has no position, and this one has no sensor, so
+      <b>down</b> and <b>up</b> are timed: run at a power for so many ms, then hold with a small power
+      (<code>systems/Scoopula</code>, values in <code>SystemConstants.Scoopula</code>). The code only estimates where
+      it is, starting from UP at INIT. In order:
+      <b>1.</b> Nudge it until it is fully up, press <b>It is UP</b>.
+      <b>2.</b> Type a down power (start around 0.5; if “down” lifts it, flip the sign), Apply, press <b>Time DOWN</b>,
+      then <b>Arrived</b> the moment the wedge touches the tiles.
+      <b>3.</b> Same for up with the opposite sign: <b>Time UP</b>, <b>Arrived</b> when it is fully up.
+      <b>4.</b> Test with <b>Go down</b> / <b>Go up</b> (the shipped logic). The timed ms include your reaction time:
+      if it stalls against the end for a moment, take some ms off; if it stops short, add some.
+      <b>5.</b> Holds: if it sags out of UP, set a small up hold (same sign as the up power, try 0.05–0.15); a small
+      down hold keeps the wedge pressed on the tiles. Then export (Export tab).</p>
+    <div class="grid"><div class="card" id="scoopCard">
+      <h3>scoopula <span class="badge" id="scOk">–</span> <span class="badge" id="scCal">–</span></h3>
+      <div class="row" style="gap:22px"><div><div class="hint">mode</div><div class="big" id="scMode">–</div></div>
+        <div><div class="hint">estimate (0 up, 1 down)</div><div class="big" id="scEst">–</div></div>
+        <div><div class="hint">power</div><div class="big" id="scPow">–</div></div>
+        <div><div class="hint">timing</div><div class="big" id="scTiming">–</div></div></div>
+      <div class="row"><label class="inline">down power <input type="number" id="scDownPower" step="0.05"></label>
+        <label class="inline">down ms <input type="number" id="scDownMs" step="10"></label></div>
+      <div class="row"><label class="inline">up power <input type="number" id="scUpPower" step="0.05"></label>
+        <label class="inline">up ms <input type="number" id="scUpMs" step="10"></label></div>
+      <div class="row"><label class="inline">down hold <input type="number" id="scDownHold" step="0.01"></label>
+        <label class="inline">up hold <input type="number" id="scUpHold" step="0.01"></label>
+        <button class="small primary" onclick="scoopApply()">Apply</button></div>
+      <div class="row"><label class="inline">nudge power <input type="number" id="scNudgeP" value="0.3" step="0.05"></label>
+        <label class="inline">ms <input type="number" id="scNudgeMs" value="120" step="20"></label>
+        <button class="small" onclick="cmd('scoopNudge',{power:num('scNudgeP'),ms:num('scNudgeMs')})">Nudge +</button>
+        <button class="small" onclick="cmd('scoopNudge',{power:-num('scNudgeP'),ms:num('scNudgeMs')})">Nudge −</button></div>
+      <div class="row"><button class="small" onclick="cmd('scoopAssume',{at:'up'})">It is UP</button>
+        <button class="small" onclick="cmd('scoopAssume',{at:'down'})">It is DOWN</button></div>
+      <div class="row"><button class="small" onclick="scoopApply().then(function(){return cmd('scoopTime',{dir:'down'});})">Time DOWN</button>
+        <button class="small" onclick="scoopApply().then(function(){return cmd('scoopTime',{dir:'up'});})">Time UP</button>
+        <button class="small primary" onclick="cmd('scoopStop',{arrived:1})">Arrived</button>
+        <button class="small" onclick="cmd('scoopStop',{})">Stop</button></div>
+      <div class="row"><button class="small" onclick="cmd('scoopMove',{dir:'down'})">Go down</button>
+        <button class="small" onclick="cmd('scoopMove',{dir:'up'})">Go up</button>
+        <span class="hint" id="scLast"></span></div>
+      <div class="hint" id="scErr"></div>
+    </div></div>
   </section>
 </div>
 
@@ -967,7 +1010,9 @@ var CHECKS = [
       how: 'Turret limits tab: put each turret where it sits at match start, Mark start.'}
   ]},
   {g: 'Scoopula', tab: 'turret', items: [
-    {id: 'sc', what: 'Scoop / unscoop positions', f: ['scoopPos', 'unscoopPos'], how: 'Slide it, then Mark scoop and Mark unscoop.'}
+    {id: 'sc', what: 'Timed down / up moves and holds (continuous-rotation servo)',
+      f: ['SCOOP_DOWN_POWER', 'SCOOP_DOWN_MS', 'SCOOP_UP_POWER', 'SCOOP_UP_MS', 'SCOOP_DOWN_HOLD', 'SCOOP_UP_HOLD'],
+      how: 'Scoopula card: nudge it up and press It is UP, Time DOWN / Arrived, Time UP / Arrived, test Go down / Go up, set the holds.'}
   ]},
   {g: 'Intake', tab: 'color', items: [
     {id: 'idir', what: 'Motor directions (no fighting)', tab: 'intakedir',
@@ -1168,7 +1213,7 @@ function turretCal(w) {
 }
 
 function buildServoCards() {
-  var defs = [['gate', ['open', 'close']], ['scoopula', ['scoop', 'unscoop']]];
+  var defs = [['gate', ['open', 'close']]];
   $('servoCards').innerHTML = defs.map(function (d) {
     var n = d[0], id = 's' + n;
     return '<div class="card"><h3>' + n + ' <span class="badge" id="' + id + 'Ok">–</span></h3>' +
@@ -1183,6 +1228,29 @@ function buildServoCards() {
         '<button class="small" onclick="cmd(\'gatePulse\',{ms:num(\'gatePulseMs\')})">Pulse open</button>' +
         '<span class="hint">opens then closes — feeds one staged piece</span></div>' : '') + '</div>';
   }).join('');
+}
+
+// Scoopula (CR servo): the inputs follow the robot's values whenever those change (a timing result lands
+// in down/up ms), unless the box is being typed in.
+var SC_KEYS = [['scDownPower', 'downPower'], ['scDownMs', 'downMs'], ['scUpPower', 'upPower'], ['scUpMs', 'upMs'],
+  ['scDownHold', 'downHold'], ['scUpHold', 'upHold']];
+var scSeen = {};
+function scoopApply() {
+  return cmd('scoopParams', {downPower: num('scDownPower'), downMs: num('scDownMs'), upPower: num('scUpPower'),
+    upMs: num('scUpMs'), downHold: num('scDownHold'), upHold: num('scUpHold')});
+}
+function renderScoop(sc) {
+  if (!sc) return;
+  setText('scOk', sc.ok ? 'scoopula' : 'missing'); $('scOk').className = 'badge' + (sc.ok ? '' : ' bad');
+  setText('scCal', sc.calibrated ? 'calibrated' : 'not calibrated'); $('scCal').className = 'badge' + (sc.calibrated ? '' : ' warn');
+  setText('scMode', sc.mode === 'MOVE' ? (sc.down ? 'DOWN' : 'UP') : sc.mode);
+  setText('scEst', f(sc.est, 2)); setText('scPow', f(sc.power, 2));
+  setText('scTiming', sc.timingMs == null ? '–' : f(sc.timingMs) + ' ms');
+  setText('scLast', sc.lastTimedMs == null ? '' : 'last timed move ' + f(sc.lastTimedMs) + ' ms');
+  setText('scErr', sc.error || '');
+  SC_KEYS.forEach(function (k) {
+    if (scSeen[k[1]] !== sc[k[1]] && document.activeElement !== $(k[0])) { $(k[0]).value = sc[k[1]]; scSeen[k[1]] = sc[k[1]]; }
+  });
 }
 
 function sample(label) {
@@ -1858,7 +1926,9 @@ function render() {
     '<div class="kv"><span>gate marked</span><span>' + (S.shoot.gateReady ? 'yes' : '<span class="badge bad">no</span>') + '</span></div>' +
     '<div class="kv"><span>gate windows logged</span><span>' + S.shoot.windows.length + '</span></div></div>');
   ov.push('<div class="card"><h3>Turrets &amp; servos</h3>' + S.turrets.concat(S.servos).map(function (t) {
-    return '<div class="kv"><span>' + t.name + (t.center != null ? ' turret' : '') + '</span><span>' + (t.ok ? 'pos ' + f(t.pos, 3) : '<span class="badge bad">missing</span>') + '</span></div>'; }).join('') + '</div>');
+    return '<div class="kv"><span>' + t.name + (t.center != null ? ' turret' : '') + '</span><span>' + (t.ok ? 'pos ' + f(t.pos, 3) : '<span class="badge bad">missing</span>') + '</span></div>'; }).join('') +
+    (S.scoop ? '<div class="kv"><span>scoopula (CR, timed)</span><span>' + (S.scoop.ok ? S.scoop.mode + ' · est ' + f(S.scoop.est, 2) +
+      (S.scoop.calibrated ? '' : ' · not calibrated') : '<span class="badge bad">missing</span>') + '</span></div>' : '') + '</div>');
   ov.push('<div class="card"><h3>Color sensor ' + (S.color.ok ? '' : '<span class="badge bad">missing</span>') + '</h3>' +
     '<div class="kv"><span>r g b a</span><span>' + [S.color.r, S.color.g, S.color.b, S.color.a].join(' ') + '</span></div>' +
     '<div class="kv"><span>samples</span><span>' + S.color.samples + '</span></div>' +
@@ -1973,6 +2043,7 @@ function render() {
       warn.map(function (w) { return '<div class="badge warn">' + w + '</div>'; }).join(''));
     fillOnce(id, function () { $(id + 'Min').value = t.min; $(id + 'Max').value = t.max; $(id + 'Start').value = t.start; });
   });
+  renderScoop(S.scoop);
   S.servos.forEach(function (s) {
     var id = 's' + s.name;
     setText(id + 'Ok', s.ok ? s.device : 'missing ' + s.device); $(id + 'Ok').className = 'badge' + (s.ok ? '' : ' bad');

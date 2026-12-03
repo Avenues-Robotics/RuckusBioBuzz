@@ -3,6 +3,9 @@ package org.firstinspires.ftc.teamcode.utility;
 import static org.firstinspires.ftc.robotcore.external.BlocksOpModeCompanion.telemetry;
 
 import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+
 /**
  * This is a general plug and play PIDF class with a constant feedforward term accounting static friction.
  *
@@ -29,6 +32,7 @@ public class PIDF {
     private double derivative = 0;
     private double clamp;
     private double pos;
+    private double power = 0;
 
     public PIDF(double KP, double KI, double KD, double KF, double clampI) {
         this.Kp = KP;
@@ -37,10 +41,11 @@ public class PIDF {
         this.Kf = KF;
         this.clamp = clampI; //Changes per application.
     }
+
     /**
      * Calculates the proper output for the PIDF. Must be called once per loop.
      *
-     * @param pos Describes the current position or value one desires to move with the PIDF.
+     * @param pos Describes the current target or value one desires to move with the PIDF.
      * @return The output power, limited to [0,1].
      */
     public double update(double pos) {
@@ -69,26 +74,26 @@ public class PIDF {
         double F = Kf; //For a flywheel, generally the only feedforward is a constant to account for static friction.
         //accounts for certain physical forces, such as static friction.
 
+
         lastTime = timer.seconds();
         lastPos = pos;
         lastDer = derivative;
         runCount++;
-        double power = Math.min(Math.max(P + I + D + F, -1), 1);
-        telemetry.addData("target", target);
-        telemetry.addData("pose", pos);
-        telemetry.addData("error", target -pos);
-        telemetry.addData("output", power);
-        telemetry.update();
+
+        power = Math.min(Math.max(P + I + D + F, -1), 1);
+
         return power;
     }
-    public void setTarget(int newTarget){
+
+    public void setTarget(int newTarget) {
         this.target = newTarget;
     }
-    public boolean atTarget(int tolerance){
-        double error = target -pos;
-        if(error <= error+tolerance && error >= error - tolerance){ //checks if it is within a given tolerance
+
+    public boolean atTarget(int tolerance) {
+        double error = target - pos;
+        if (error <= error + tolerance && error >= error - tolerance) { //checks if it is within a given tolerance
             return true;
-        }else{
+        } else {
             return false;
         }
     }
@@ -100,4 +105,16 @@ public class PIDF {
     public void changeClamp(int newClamp) {
         this.clamp = newClamp;
     }
+
+    public void telemetry(Telemetry telemetry) {
+        if (runCount > 0) {
+            telemetry.addData("target", target);
+            telemetry.addData("pose", pos);
+            telemetry.addData("error", target - pos);
+            telemetry.addData("output", power);
+        } else {
+            telemetry.addLine("Haven't updated PIDF class yet.");
+        }
+    }
 }
+

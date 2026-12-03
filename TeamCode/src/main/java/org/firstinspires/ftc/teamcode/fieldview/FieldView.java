@@ -54,6 +54,7 @@ public final class FieldView {
                 .append(",\"predCell\":[").append(cell[0]).append(',').append(cell[1]).append(']')
                 .append(",\"zoneNx\":").append(SystemConstants.Zone.xQuality)
                 .append(",\"zoneNy\":").append(SystemConstants.Zone.yQuality)
+                .append(",\"zoneMirror\":").append(SystemConstants.Zone.MIRROR_FAR_HALF)
                 .append(",\"zoneMap\":[");
             for (int y = 0; map != null && y < map.length; y++) {
                 if (y > 0) sb.append(',');

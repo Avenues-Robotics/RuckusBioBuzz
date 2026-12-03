@@ -16,7 +16,8 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
  * UP: <b>the scoopula must be up when the OpMode is initialised</b>. Nothing measures it, so if it is knocked or
  * slips, the estimate is wrong until the next full move ends against a hard stop.
  *
- * <p>Call {@link #update} every loop. Until the values are calibrated it writes 0 power (does not move).
+ * <p>Call {@link #update} every loop. Until the values are calibrated, or while SystemConstants.Scoopula.ENABLED is
+ * false, it writes 0 power (does not move).
  */
 public class Scoopula {
     private final CRServo servo;
@@ -26,7 +27,10 @@ public class Scoopula {
     private double lastPower = Double.NaN;
 
     public Scoopula(HardwareMap hardwareMap) {
-        servo = hardwareMap.get(CRServo.class, "scoopula");
+        // tryGet: with the scoopula disabled the device may be gone from the config; null = never write.
+        servo = SystemConstants.Scoopula.ENABLED
+                ? hardwareMap.get(CRServo.class, "scoopula")
+                : hardwareMap.tryGet(CRServo.class, "scoopula");
     }
 
     /** down = true: go down (and stay); false: go up (and stay). Call every loop. */
@@ -41,7 +45,7 @@ public class Scoopula {
             est = Math.max(0, est - dtMs / SystemConstants.Scoopula.SCOOP_UP_MS);
         }
         double power;
-        if (!calibrated()) {
+        if (!SystemConstants.Scoopula.ENABLED || !calibrated()) {
             moving = 0;
             power = 0;
         } else if (down && est < 1) {
@@ -98,7 +102,7 @@ public class Scoopula {
 
     private void write(double power) {
         power = Math.max(-1, Math.min(1, power));
-        if (power != lastPower) {
+        if (servo != null && power != lastPower) {
             servo.setPower(power);
             lastPower = power;
         }

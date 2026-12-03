@@ -203,7 +203,8 @@
     const Y = (y) => (1 - y / F) * S;
 
     // Shooting zone = SystemConstants.Zone.mapPollen as ZoneCheck reads it: row y, column x, cells of
-    // F/nx by F/ny in the RED frame; blue rotates it 180 deg about the field centre. The cell the predicted
+    // F/nx by F/ny in the RED frame; blue rotates it 180 deg about the field centre; zoneMirror adds the copy
+    // flipped top-to-bottom for the far hive end. The cell the predicted
     // pose is in (the one the shooter decides on) is outlined.
     if (state.zoneMap) {
       const nx = state.zoneNx, ny = state.zoneNy, cw = F / nx, ch = F / ny, blue = state.alliance === "BLUE";
@@ -220,6 +221,11 @@
         const r = cellRect(x, y);
         ctx.fillRect(r[0], r[1], r[2], r[3]);
         ctx.strokeRect(r[0], r[1], r[2], r[3]);
+        if (state.zoneMirror) {   // the far hive end's copy, flipped top-to-bottom (Zone.MIRROR_FAR_HALF)
+          const m = cellRect(x, ny - 1 - y);
+          ctx.fillRect(m[0], m[1], m[2], m[3]);
+          ctx.strokeRect(m[0], m[1], m[2], m[3]);
+        }
       }));
       if (state.predCell) {
         const [cx, cy] = state.predCell;

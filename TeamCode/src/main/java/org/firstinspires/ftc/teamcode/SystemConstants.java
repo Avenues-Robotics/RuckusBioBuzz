@@ -291,7 +291,7 @@ public final class SystemConstants {
         // audience end - runs 5-7, 2026-11-24): the aim x was too large. Operator: back to the measured centre.
         public static double xred = 61;
         public static double xblue = 80;
-        public static double UP_POS = 90;
+        public static double UP_POS = 95;
         public static double DOWN_POS = 52;
         public static double HALF_Y = 71;
         /** The aimed hive end switches only this far past HALF_Y (in): a lead pose near the line flicked it. */

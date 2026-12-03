@@ -111,7 +111,7 @@ public final class SystemConstants {
         public static boolean POLLEN_FLYWHEEL_REVERSED = false;
         public static boolean NECTAR_FLYWHEEL_REVERSED = false;
         public static double AT_SPEED_FRACTION = 0.05;
-        public static double IDLE_FRACTION = 0.5;
+        public static double IDLE_FRACTION = 0.5;   // UNUSED by shipped code since 2026-12-03: the wheel always runs at the regression target (Mechanism Tuner still reads it)
         // Feed-forward voltage compensation (systems/Flywheel.compensateF): F x (F_NOMINAL_VOLTS / battery V).
         // 12.6 V is where POLLEN_PIDF F = 12.4 held 2400 within 0.9% (2026-11-15, n=4 steps); at 11.9 V the same
         // gains sat 2.5% low. Battery volts smoothed over F_COMP_TAU_S, re-applied every F_COMP_UPDATE_MS.
@@ -196,7 +196,7 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class Gate {
-        public static double openPos = 0.347;
+        public static double openPos = 0.39;
         public static double closePos = 0.5;
     }
 
@@ -223,8 +223,18 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class Scoopula {
-        public static double scoopPos = 0;
-        public static double unscoopPos = 0;
+        // CONTINUOUS-ROTATION servo, no position sensor (operator 2026-12-03): down / up are timed moves
+        // (systems/Scoopula). Powers are signed (whichever sign moves it that way); times in ms. All 0 = not
+        // calibrated, the scoopula does not move. Set on /tune (Turrets & servos tab), exported by mechtune.py.
+        /** false = TeleOp, autos and the pre-match check never power the scoopula (update() writes 0), and a
+         *  missing "scoopula" device does not crash init. The /tune raw jog still works. Disabled 2026-12-03. */
+        public static boolean ENABLED = false;
+        public static double SCOOP_DOWN_POWER = 0;
+        public static double SCOOP_DOWN_MS = 0;
+        public static double SCOOP_UP_POWER = 0;
+        public static double SCOOP_UP_MS = 0;
+        public static double SCOOP_DOWN_HOLD = 0;   // power once down (e.g. a little toward down to keep the wedge on the tiles)
+        public static double SCOOP_UP_HOLD = 0;     // power once up (e.g. a little toward up if it sags)
     }
 
     @Config
@@ -314,6 +324,9 @@ public final class SystemConstants {
         // Red frame: row y (audience -> far wall), column x (red wall -> blue wall); blue is turned 180 deg.
         // 2026-11-23: repainted by the operator on Mechanism Tuner's Zone map tab (over the field drawing), 10 x 10
         // cells of 14.15 in: the audience-wall row (y 0-14) full width, and y 14-28 for x 14-113.
+        // Also count the map flipped top-to-bottom (y -> FIELD_SIZE - y), so the far hive end has the same zone as
+        // the audience end (ZoneCheck; operator 2026-12-03). Blue's 180 deg turn is applied first, then this.
+        public static boolean MIRROR_FAR_HALF = true;
         public static int[][] mapPollen = {{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {0, 1, 1, 1, 1, 1, 1, 1, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
     }
 

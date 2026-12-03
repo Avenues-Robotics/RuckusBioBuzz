@@ -75,17 +75,19 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                         TRANSLATION_PRIORITY 0.75 (vendored Swerve; manual only, unmeasured on the robot)
 │                                         telemetry throttled (TELEMETRY_INTERVAL_MS) and shows loop Hz = 1/mean(dt), dt mean/p90;
 │                                         flywheel velocity + turret servo writes deduped, color read throttled - all through
-│                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-11-15, class javadoc):
-│                                         D1 drive/intake/shoot/scoopula/relocalize, D2 aim offsets + SHOOTER LOCK (turret forward,
+│                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-12-02; class javadoc removed 2026-12-02, see init_loop telemetry):
+│                                         D1 LT intake / LB reverse / RT force shoot / RB scoopula / Y (SCUF right paddle) or SHARE relocalize,
+│                                         D2 alliance at init (X blue, B red), aim offsets + SHOOTER LOCK (turret forward,
 │                                         heading auto-aims, no zone); in-zone auto-shoot is TeleOp-only (Shooter.zoneAutoShoot)
 ├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
 │   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos
+│   ├── modules/FlowerWiggle.java        back-and-forth at each FLOWER, scoopula down (hand-wired steps 4 + 12 in both autos, 2026-12-02)
 │   ├── legacy/{shortAutoRed,redOption2,ExampleSwerveAuto}.java   older autos
 │   └── visualizerAutos/*.pp             visualizer sources: Red/BlueSoloAuto.pp (rebuilt from the Java 2026-11-15, export reproduces
 │                                        the autos token-for-token; BLUE is NOT a pure mirror). A re-export drops the hand-wiring
 │                                        (AutoMechanisms, AutoConstants durations, eventDone hook): transplant statics + buildPaths only
 ├── modules/                             compute only, no hardware: predictiveAiming, shootingRegression, zoneCheck
-├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula
+├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03)
 ├── helpers/                             HivePosition, Alliance, PoseStorage (autos clear at init + save in stop(), TeleOp init take()s it once),
 │                                        AimOffsets (driver 2's coach-perspective aim shift + flywheel offset; host check AimOffsetsCheck.java)
 ├── field/biobuzz_field.json             BIOBUZZ obstacles - ONE source: the visualizer imports it, the bring-up field fence loads it
@@ -97,7 +99,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                        own powers through the swerve mixer's limits), /field + logcat AutoDryRun. Path timing is sim-only
 ├── diagnostics/tuning/                  DIAGNOSTIC ONLY — "Mechanism Tuner" OpMode + /tune dashboard: flywheel PIDF
 │                                         (step / kick / shot recovery / ff sweep, step-trial overlay), shooter gate
-│                                         sequence + idle fraction, turrets (+offsets), gate, scoopula, intake color + brake, intake motor direction, intake break-in, shooting-zone map editor (shows the robot's live cell);
+│                                         sequence + idle fraction, turrets (+offsets), gate, scoopula (CR: nudge, time each move with Arrived, test, holds), intake color + brake, intake motor direction, intake break-in, shooting-zone map editor (shows the robot's live cell);
 │                                         app-level operator banners (/tune/notify, notify.js - also on /swerve)
 ├── diagnostics/swerve/                  DIAGNOSTIC ONLY — never ships
 │   ├── SwerveBringUp.java               (~193 KB) bring-up OpMode + HTTP server

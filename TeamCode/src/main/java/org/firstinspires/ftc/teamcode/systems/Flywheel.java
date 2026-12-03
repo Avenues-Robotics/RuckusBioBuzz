@@ -88,23 +88,24 @@ public class Flywheel {
         speedOffset = ticksPerSecond;
     }
 
-    public void update(boolean inZone){
+    /** The wheels always run at the full regression target (+ driver 2's offset), wherever the robot is -
+     *  no idle fraction out of the zone (removed 2026-12-03; SystemConstants.Flywheel.IDLE_FRACTION is unused). */
+    public void update(){
         compensateF();
-        double scale = inZone ? 1 : SystemConstants.Flywheel.IDLE_FRACTION;
         pollenTarget = Math.max(0, regression.shooterspeedpollen() + speedOffset);
         nectarTarget = Math.max(0, regression.shooterspeednectar() + speedOffset);
-        pollenCommand = pollenTarget * scale;
+        pollenCommand = pollenTarget;
         pollenWriter.set(pollenCommand, SystemConstants.Flywheel.POLLEN_FLYWHEEL_REVERSED);
         pollenVelocity = pollenFlywheel.getVelocity();
         // Nothing is plugged into the nectar port while it is unmounted (SystemConstants.Shooter.NECTAR_MOUNTED):
         // its target moves with the pose, so it was a Lynx write nearly every loop to an empty port (2026-11-24).
         if (SystemConstants.Shooter.NECTAR_MOUNTED) {
-            nectarWriter.set(nectarTarget * scale, SystemConstants.Flywheel.NECTAR_FLYWHEEL_REVERSED);
+            nectarWriter.set(nectarTarget, SystemConstants.Flywheel.NECTAR_FLYWHEEL_REVERSED);
             nectarVelocity = nectarFlywheel.getVelocity();
         }
     }
     public double pollenVelocity() { return pollenVelocity; }
-    /** What the wheel is commanded right now: the shooting target, or IDLE_FRACTION of it out of the zone. */
+    /** What the wheel is commanded right now: the regression target (always - no idle speed). */
     public double pollenCommand() { return pollenCommand; }
     /** F multiplier currently applied by the voltage compensation (1.0 when off). */
     public double fScale() { return appliedFScale; }

@@ -106,8 +106,7 @@ public class Shooter {
 
     public void update() {
         boolean zoneIn = zone.inZone(predictiveAiming.predictPose());
-//        autoFire = forceZone || (zoneAutoShoot && !lockForward && zoneIn);
-        autoFire = false;
+        autoFire = forceZone || (zoneAutoShoot && !lockForward && zoneIn);
         // Full speed whenever a shot may come: automatic, the driver's trigger, the zone (pre-spin, unchanged for
         // the autos), and all of lock mode - there is no zone there, the driver fires when the robot faces the goal.
         flywheel.update(autoFire || manualShoot || zoneIn || lockForward);

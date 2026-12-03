@@ -34,7 +34,7 @@
       nectarTurret       nectar flywheel     motor port 2      (systems/shooter) NOT PLUGGED IN (2026-11-14) -
                                                                placeholder, Flywheel.java looks it up unconditionally
       intakeRight        intake              motor port 3      (systems/intake)
-      scoopula           flower intake drop  servo port 0      (systems/scoopula) NOT MOUNTED (2026-11-14) - placeholder
+      scoopula           flower intake drop  servo port 5      (systems/scoopula) CONTINUOUS ROTATION (2026-12-03), last servo header; moved from port 0 (operator, 2026-12-02)
       turretGate         turret gate         servo port 1      (systems/gate)
       nectarTurretServo  nectar turret       servo port 2      (systems/turret) NOT MOUNTED (2026-11-14) - placeholder
 
@@ -61,7 +61,7 @@
             <AnalogInput name="se1" port="1" />
             <AnalogInput name="se2" port="2" />
             <AnalogInput name="se3" port="3" />
-            <goBILDAPinpoint name="pinpoint" port="1" bus="0" />
+            <goBILDAPinpoint name="pinpoint" port="0" bus="1" />
 
         </LynxModule>
         <LynxModule name="Expansion Hub 2" port="2">
@@ -69,7 +69,7 @@
             <Motor name="pollenTurret" port="1" />
             <Motor name="nectarTurret" port="2" />
             <Motor name="intakeRight" port="3" />
-            <Servo name="scoopula" port="0" />
+            <ContinuousRotationServo name="scoopula" port="5" />
             <Servo name="turretGate" port="1" />
             <Servo name="nectarTurretServo" port="2" />
         </LynxModule>

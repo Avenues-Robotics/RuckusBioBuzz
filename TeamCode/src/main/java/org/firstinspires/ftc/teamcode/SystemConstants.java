@@ -79,6 +79,10 @@ public final class SystemConstants {
         public static double RELOCALIZE_X = 7.5;
         public static double RELOCALIZE_Y = 9.0;
         public static double RELOCALIZE_HEADING_DEG = 90;
+        // TeleOp started with no auto pose (2026-12-04, quals where auto is skipped): false = start at the alliance's
+        // auto START_STEP (RedSoloAuto / BlueSoloAuto), true = start at the relocalize corner above. Set at START
+        // for the alliance picked at init; init telemetry "start pose" says which. Relocalize still works after.
+        public static boolean NO_AUTO_START_CORNER = false;
         /** Turret stays parked this long after BACK is released, so it does not swing into the wall. */
         public static double RESET_TIMER_SEC = 2;
     }

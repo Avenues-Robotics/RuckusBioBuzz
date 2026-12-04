@@ -28,6 +28,8 @@ import org.firstinspires.ftc.teamcode.modules.PredictiveAiming;
 import org.firstinspires.ftc.teamcode.systems.Scoopula;
 import org.firstinspires.ftc.teamcode.systems.Shooter;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
+import org.firstinspires.ftc.teamcode.auto.BlueSoloAuto;
+import org.firstinspires.ftc.teamcode.auto.RedSoloAuto;
 import org.firstinspires.ftc.teamcode.pipelines.PollenCamera;
 import org.firstinspires.ftc.teamcode.pipelines.PollenDetectionPipeline;
 
@@ -97,6 +99,7 @@ public class TeleOp extends OpMode {
         }
         out.addData("pinpoint", pinpointGuard.status());
         out.addData("alliance (D1 or D2: X blue, B red)", alliance);
+        out.addData("start pose", startPoseText());
         // Controls 2026-12-02 (operator). The SCUF's right back paddle must be programmed to Y / TRIANGLE: a paddle
         // reports as whatever button it is mapped to, the SDK never sees a "paddle". SHARE / BACK still works too.
         out.addData("D1", "LT intake, LB reverse intake, RT shoot (gate opens at wheel speed), RB scoopula, hold right paddle (Y) = "
@@ -108,7 +111,8 @@ public class TeleOp extends OpMode {
 
     @Override
     public void start() {
-        if (pinpointGuard.finish()) {
+        // No auto pose: set the default start now, for the alliance picked at init (it can change until START).
+        if (pinpointGuard.finish() || autoEndPose == null) {
             restorePose();
         }
         if (mechanismsEnabled()) {
@@ -371,9 +375,30 @@ public class TeleOp extends OpMode {
     }
 
     private void restorePose() {
-        if (autoEndPose != null) {
-            follower.setPose(autoEndPose);
+        follower.setPose(autoEndPose != null ? autoEndPose : noAutoStartPose());
+    }
+
+    /**
+     * Start pose when no auto ran before this TeleOp (PoseStorage empty: auto skipped to save battery, app
+     * restarted, second TeleOp run). The PinpointGuard reset at init zeroes the pose, so without this TeleOp
+     * would start at (0, 0, 0) - the red/audience corner, facing +x - and aim at the hive from there.
+     * Default: the alliance's auto start (RedSoloAuto / BlueSoloAuto START_STEP), where the drive team already
+     * places the robot. SystemConstants.TeleOp.NO_AUTO_START_CORNER = true uses the relocalize corner instead.
+     */
+    private Pose noAutoStartPose() {
+        if (SystemConstants.TeleOp.NO_AUTO_START_CORNER) {
+            return relocalizePose();
         }
+        return (alliance == Alliance.BLUE ? BlueSoloAuto.START_STEP : RedSoloAuto.START_STEP).toPose();
+    }
+
+    private String startPoseText() {
+        Pose p = autoEndPose != null ? autoEndPose : noAutoStartPose();
+        String where = autoEndPose != null ? "from the auto"
+                : "NO AUTO POSE - place the robot at the " + alliance + " "
+                + (SystemConstants.TeleOp.NO_AUTO_START_CORNER ? "relocalize corner" : "auto start");
+        return String.format(java.util.Locale.US, "%s (%.1f, %.1f, %.0f deg)",
+                where, p.x(), p.y(), Math.toDegrees(p.heading()));
     }
 
     private void addLoopStats() {

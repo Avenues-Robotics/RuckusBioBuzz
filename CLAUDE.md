@@ -79,7 +79,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-12-02; class javadoc removed 2026-12-02, see init_loop telemetry):
 │                                         D1 LT intake / LB reverse / RT shoot (gate opens once the flywheel is at the regression target, 2026-12-03) / RB scoopula / Y (SCUF right paddle) or SHARE relocalize,
 │                                         D1 or D2 alliance at init (X blue, B red), aim offsets + SHOOTER LOCK (turret forward,
-│                                         heading auto-aims, no zone); in-zone auto-shoot REMOVED 2026-12-03 (Shooter autoFires only on an auto's Shoot event); FIELD_CENTRIC: the SystemConstants comment says ON since 2026-12-03 but the code is `false` (8e9f95d) - Dashboard-live, check before a match
+│                                         heading auto-aims, no zone); no auto pose (PoseStorage empty) = start at the alliance auto START_STEP (or the relocalize corner, SystemConstants.TeleOp.NO_AUTO_START_CORNER), 2026-12-04; in-zone auto-shoot REMOVED 2026-12-03 (Shooter autoFires only on an auto's Shoot event); FIELD_CENTRIC: the SystemConstants comment says ON since 2026-12-03 but the code is `false` (8e9f95d) - Dashboard-live, check before a match
 ├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
 │   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos
 │   ├── modules/FlowerWiggle.java        back-and-forth at each FLOWER, scoopula down (hand-wired steps 4 + 12 in both autos, 2026-12-02)

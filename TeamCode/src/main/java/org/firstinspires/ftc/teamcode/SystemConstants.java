@@ -324,14 +324,15 @@ public final class SystemConstants {
         // 2026-12-04 (later, operator "save everything" off /tune/qual live values): RED_DOWN_X 61 -> 56,
         // BLUE_UP_X 80.5 -> 75, BLUE_DOWN_X 80.5 -> 90 - set by hand, so BLUE is no longer red's mirror
         // (mirror would be UP 85.5 / DOWN 80.5). Blue still untested on the robot as far as this file knows.
+        // Then (qual page screenshot, robot offline so not read back): BLUE_UP_X 75 -> 85, BLUE_DOWN_Y 56.5 -> 53.
         public static double RED_UP_X = 61;
         public static double RED_UP_Y = 85;
         public static double RED_DOWN_X = 56;
         public static double RED_DOWN_Y = 40;
-        public static double BLUE_UP_X = 75;
+        public static double BLUE_UP_X = 85;
         public static double BLUE_UP_Y = 101.5;
         public static double BLUE_DOWN_X = 90;
-        public static double BLUE_DOWN_Y = 56.5;
+        public static double BLUE_DOWN_Y = 53;
         public static double HALF_Y = 71;
         /** The aimed hive end switches only this far past HALF_Y (in): a lead pose near the line flicked it. */
         public static double HALF_Y_HYSTERESIS_IN = 4;

@@ -307,15 +307,18 @@ public final class SystemConstants {
         // 2026-12-03: one (x, y) per hive end and alliance (was xred 61 / xblue 80 / UP_POS 95 / DOWN_POS 52 shared),
         // so each end can be tuned on its own and one alliance can be MIRRORED onto the other through the field
         // centre, (141.5 - x, 141.5 - y) - /tune Regression tab, "Hive points". UP = the end aimed at y >= HALF_Y.
-        // Point mirroring swaps the ends: red UP <-> blue DOWN. Values below = the old ones, behaviour unchanged.
-        public static double RED_UP_X = 61;
-        public static double RED_UP_Y = 95;
-        public static double RED_DOWN_X = 61;
-        public static double RED_DOWN_Y = 52;
-        public static double BLUE_UP_X = 80;
-        public static double BLUE_UP_Y = 95;
-        public static double BLUE_DOWN_X = 80;
-        public static double BLUE_DOWN_Y = 52;
+        // Point mirroring swaps the ends: red UP <-> blue DOWN.
+        // 2026-12-04: operator-tuned on the robot (Dashboard values, screenshot); was red 61,95 / 61,52 and blue
+        // 80,95 / 80,52. These are aim points, not measured hive positions. They are NOT mirrors of each other:
+        // red UP mirrored = (79.5, 62.5) vs blue DOWN (100, 49); red DOWN mirrored = (73.5, 99.5) vs blue UP (84, 100).
+        public static double RED_UP_X = 62;
+        public static double RED_UP_Y = 79;
+        public static double RED_DOWN_X = 68;
+        public static double RED_DOWN_Y = 42;
+        public static double BLUE_UP_X = 84;
+        public static double BLUE_UP_Y = 100;
+        public static double BLUE_DOWN_X = 100;
+        public static double BLUE_DOWN_Y = 49;
         public static double HALF_Y = 71;
         /** The aimed hive end switches only this far past HALF_Y (in): a lead pose near the line flicked it. */
         public static double HALF_Y_HYSTERESIS_IN = 4;

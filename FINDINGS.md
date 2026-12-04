@@ -2384,3 +2384,17 @@ minimum under load during bursts. Shipped (450, 0.1, 0, 14.5).
   different: shipped kept. Shipped arm vs the 2026-11-24 confirmation (speed lost 9.3 +/- 4.1, dip 6.2%) is a
   different session and battery, not a controlled comparison.
 - Scores: tools/mechtune/runs/bursts_ab_2026-12-04.jsonl, traces runs/burstSpacer-*.csv.
+
+## 2026-12-04 - heading drift = Pinpoint gyro bias calibrated while the robot moved
+
+Mechanism Tuner (does not reset the Pinpoint; resetMode NONE), robot untouched, 13.0-13.1 V, heading from /tune
+state at 1 Hz, slope by least squares:
+- 60 s: +2.34 deg/min, linear (177.5 -> 179.8). x/y moved 0.1 / 0.24 in = the pod offset vector rotating with
+  the heading (|offset| 6.6 in x 0.04 rad), so the pods did not move: the drift is the gyro.
+- After an app restart (Pinpoint not reset): 1.97 deg/min (45 s, n=43).
+- `pinpointRecal` (GoBildaPinpointDriver.recalibrateIMU, robot still): 0.00 deg/min (60 s, n=58), and 0.00 again
+  ~2 min later (n=58). Heading held 169.7-169.8 over ~3 min.
+So the drift was a bad gyro-bias calibration, not a drifting sensor: the bias is measured at Pinpoint power-up
+and at every TeleOp / auto INIT (PinpointGuard.begin -> resetPosAndIMU), and the robot must be still for it.
+Which calibration produced today's bias is unknown. Not tested: heading SCALE error while turning (a separate
+cause: hand-spin N turns back to a wall).

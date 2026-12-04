@@ -154,7 +154,9 @@ public class SwerveBringUp extends OpMode {
         CAL_POS,
         DRIVE,
         /** The real Pedro follower driving, for translational/drive/centripetal PIDF tuning. */
-        FOLLOW
+        FOLLOW,
+        /** Foresight Tuner stages on the follower's drivetrain, inside the fence (ForesightBoxTuner). */
+        FORESIGHT
     }
 
     /** Actions that can move the robot, and so require START to have been pressed. */
@@ -181,7 +183,9 @@ public class SwerveBringUp extends OpMode {
                 || "pedroHold".equals(action)
                 || "pedroCurve".equals(action)
                 // Starts the follower on a whole path; was missing (robot.py's MOTION had it).
-                || "pedroChain".equals(action);
+                || "pedroChain".equals(action)
+                // Foresight Tuner stages spin and drive the robot open loop.
+                || "foresight".equals(action);
     }
 
     // ---------------------------------------------------------------- state
@@ -563,6 +567,14 @@ public class SwerveBringUp extends OpMode {
     private double driveForward;
     private double driveStrafe;
     private double driveTurn;
+    /**
+     * Stick sweep (drive rot=, deg/s, 2026-11-15): the OpMode rotates the (f, s) stick vector by this rate every
+     * loop - a perfectly smooth circle input, like a driver sweeping the stick. Host-streamed sticks update at
+     * ~13 Hz and would step the demand. 0 = off; zeroed with the sticks everywhere they are zeroed.
+     */
+    private double driveRotDegS;
+    private double drivePhaseRad;
+    private long drivePhaseNanos;
     /** Watchdog: drive stops if the browser stops sending commands (closed tab, WiFi drop). */
     private long lastDriveCmdMs;
 
@@ -574,6 +586,8 @@ public class SwerveBringUp extends OpMode {
 
     // ---- robot heading (Pinpoint IMU; works with no odometry pods attached) ----
     private GoBildaPinpointDriver pinpoint;
+    private double podoLastHeading = Double.NaN;
+    private int podoSameHeadingReads;
     private double headingRad;
     private boolean headingOk;
 
@@ -718,6 +732,11 @@ public class SwerveBringUp extends OpMode {
     private double fTransKD = Constants.translationalKD;
     private double fFwdDecel = Constants.naturalForwardDeceleration;
     private double fStrDecel = Constants.naturalStrafeDeceleration;
+    // Heading braking (lookahead) and pinned quadratic brake coefficients - NaN = derived as Constants does.
+    private double fHeadBrakeLin = Constants.headingBrakeLinear;
+    private double fHeadBrakeQuad = Constants.headingBrakeQuadratic;
+    private double fFwdBrakeQuad = Double.NaN;
+    private double fStrBrakeQuad = Double.NaN;
 
     /**
      * Writes the tracked follower gains onto the shared config. The quadratic brake coefficient
@@ -739,8 +758,11 @@ public class SwerveBringUp extends OpMode {
         boolean strDerived = Constants.strafeBrakeQuadratic
                 == 1.0 / (2 * Constants.naturalStrafeDeceleration);
         fc.quadraticBrakeCoefficients.set(com.pedropathing.math.Matrix.diag(
-                fwdDerived ? 1.0 / (2 * fFwdDecel) : Constants.forwardBrakeQuadratic,
-                strDerived ? 1.0 / (2 * fStrDecel) : Constants.strafeBrakeQuadratic));
+                !Double.isNaN(fFwdBrakeQuad) ? fFwdBrakeQuad
+                        : fwdDerived ? 1.0 / (2 * fFwdDecel) : Constants.forwardBrakeQuadratic,
+                !Double.isNaN(fStrBrakeQuad) ? fStrBrakeQuad
+                        : strDerived ? 1.0 / (2 * fStrDecel) : Constants.strafeBrakeQuadratic));
+        fc.headingBrakeCoefficients.set(com.pedropathing.math.Vector2D.cartesian(fHeadBrakeLin, fHeadBrakeQuad));
     }
 
     /** Pinpoint geometry as last written to the device - Constants at init, then odoConfig. */
@@ -893,6 +915,9 @@ public class SwerveBringUp extends OpMode {
     private String exportText = "";
 
     private final PodAutoTuner tuner = new PodAutoTuner();
+
+    /** Pedro 3's Foresight Tuner stages, ported to run inside the fence (FORESIGHT mode). */
+    private final ForesightBoxTuner fTuner = new ForesightBoxTuner();
     private final ElapsedTime autoTuneTimer = new ElapsedTime();
     private final ElapsedTime headingStickTimer = new ElapsedTime();
 
@@ -1022,10 +1047,16 @@ public class SwerveBringUp extends OpMode {
 
     // Vendored defaults (third_party/.../Swerve.java and CoaxialPod.java). Keep in step with them.
     private static final boolean VENDORED_EPSILON_TAPER = true;
-    private static final double VENDORED_DEMAND_SLEW_DEG_S = 214.0;
-    private static final double VENDORED_SCHED_FLOOR = 0.24;
+    // Shipped steering statics come from Constants since 2026-11-15 (applySteeringStatics); the names stay.
+    private static final double VENDORED_DEMAND_SLEW_DEG_S = Constants.demandSlewDegPerSec;
+    private static final double VENDORED_SMALL_TURN_ROLLOUT_S = 0.0;
+    private static final double VENDORED_SCHED_FLOOR = Constants.turnScheduleFloor;
     private static final double VENDORED_SCHED_VEL_START_RAD_S = Math.toRadians(22);
     private static final double VENDORED_SCHED_ERR_GATE_RAD = Math.toRadians(20);
+    /** CoaxialPod demand-rate feed-forward as shipped (Constants): kV, tau s, max rate. */
+    private static final double VENDORED_DEMAND_RATE_KV = Constants.turnDemandRateKV;
+    private static final double VENDORED_DEMAND_RATE_TAU_S = Constants.turnDemandRateTauS;
+    private static final double VENDORED_DEMAND_RATE_MAX_RAD_S = Math.toRadians(Constants.turnDemandRateMaxDegS);
     private static final double VENDORED_SCHED_RAMP_DRIVE = 0.10;
 
     /**
@@ -1046,12 +1077,21 @@ public class SwerveBringUp extends OpMode {
         fTransKD = Constants.translationalKD;
         fFwdDecel = Constants.naturalForwardDeceleration;
         fStrDecel = Constants.naturalStrafeDeceleration;
+        fHeadBrakeLin = Constants.headingBrakeLinear;
+        fHeadBrakeQuad = Constants.headingBrakeQuadratic;
+        fFwdBrakeQuad = Double.NaN;
+        fStrBrakeQuad = Double.NaN;
         applyFollowerGains();
         Swerve.setEpsilonTaper(VENDORED_EPSILON_TAPER);
         Swerve.setDemandSlewDegPerSec(VENDORED_DEMAND_SLEW_DEG_S);
+        Swerve.setSmallTurnRolloutS(VENDORED_SMALL_TURN_ROLLOUT_S);
         CoaxialPod.setScheduleTuning(VENDORED_SCHED_FLOOR, VENDORED_SCHED_VEL_START_RAD_S,
                 VENDORED_SCHED_ERR_GATE_RAD);
+        CoaxialPod.setDemandRateFeedforward(VENDORED_DEMAND_RATE_KV, VENDORED_DEMAND_RATE_TAU_S,
+                VENDORED_DEMAND_RATE_MAX_RAD_S);
         CoaxialPod.setScheduleRamp(VENDORED_SCHED_RAMP_DRIVE);
+        CoaxialPod.setScheduleHighSpeed(Constants.turnScheduleFloorHigh, Constants.turnScheduleHighStart,
+                Constants.turnScheduleHighFull);
     }
 
     private boolean followerGainsShipped() {
@@ -1062,7 +1102,10 @@ public class SwerveBringUp extends OpMode {
                 && fStrSecKP == Constants.strafeTranslationalSecondaryKP
                 && fTransKI == Constants.translationalKI && fTransKD == Constants.translationalKD
                 && fFwdDecel == Constants.naturalForwardDeceleration
-                && fStrDecel == Constants.naturalStrafeDeceleration;
+                && fStrDecel == Constants.naturalStrafeDeceleration
+                && fHeadBrakeLin == Constants.headingBrakeLinear
+                && fHeadBrakeQuad == Constants.headingBrakeQuadratic
+                && Double.isNaN(fFwdBrakeQuad) && Double.isNaN(fStrBrakeQuad);
     }
 
     /** True while the mixer and schedule are exactly what ships. */
@@ -1070,8 +1113,15 @@ public class SwerveBringUp extends OpMode {
         double[] sch = CoaxialPod.getScheduleTuning();
         return Swerve.getEpsilonTaper() == VENDORED_EPSILON_TAPER
                 && Swerve.getDemandSlewDegPerSec() == VENDORED_DEMAND_SLEW_DEG_S
+                && Swerve.getSmallTurnRolloutS() == VENDORED_SMALL_TURN_ROLLOUT_S
                 && sch[0] == VENDORED_SCHED_FLOOR && sch[1] == VENDORED_SCHED_VEL_START_RAD_S
-                && sch[2] == VENDORED_SCHED_ERR_GATE_RAD;
+                && sch[2] == VENDORED_SCHED_ERR_GATE_RAD
+                && CoaxialPod.getDemandRateFeedforward()[0] == VENDORED_DEMAND_RATE_KV
+                && CoaxialPod.getDemandRateFeedforward()[1] == VENDORED_DEMAND_RATE_TAU_S
+                && CoaxialPod.getDemandRateFeedforward()[2] == VENDORED_DEMAND_RATE_MAX_RAD_S
+                && CoaxialPod.getScheduleHighSpeed()[0] == (Constants.turnScheduleFloorHigh <= 0 ? -1.0 : Constants.turnScheduleFloorHigh)
+                && CoaxialPod.getScheduleHighSpeed()[1] == Constants.turnScheduleHighStart
+                && CoaxialPod.getScheduleHighSpeed()[2] == Constants.turnScheduleHighFull;
     }
 
     /** Shared body so the dashboard is fully usable during init, before START is pressed. */
@@ -1149,7 +1199,8 @@ public class SwerveBringUp extends OpMode {
         // While the follower drives, the pods that matter are ITS pods, and the tool's own
         // mixer mirror (targetTheta) is stale - so tgt is blanked and err/pwr/flip/ctgt come
         // from the follower's pods. That is what lets a Pedro run be scored on pod tracking.
-        boolean following = mode == Mode.FOLLOW && pedro != null && pedroPods != null;
+        // FORESIGHT drives the follower's pods too (ForesightBoxTuner), so it records them like FOLLOW.
+        boolean following = (mode == Mode.FOLLOW || mode == Mode.FORESIGHT) && pedro != null && pedroPods != null;
         SwervePod[] src = following ? pedroPods : pods;
         for (int i = 0; i < POD_COUNT; i++) {
             PodCal c = cals[i];
@@ -1193,7 +1244,52 @@ public class SwerveBringUp extends OpMode {
                 poseOk ? poseYIn : Double.NaN,
                 // Post-fence, post-field-rotation robot frame: what actually drove the pods.
                 appliedForward, appliedStrafe, appliedTurn,
-                following ? followerSample() : null);
+                mode == Mode.FOLLOW && pedro != null && pedroPods != null ? followerSample() : null,
+                driveSample(following, src));
+    }
+
+    private final double[] driveSample = new double[PodRecorder.DRIVE_COLS];
+
+    /**
+     * {p0..p3 drive power, command forward / strafe / turn, body vx, vy in/s, yaw rate rad/s}. Drive power is
+     * what each pod's motor was last set to (the follower's pods while following, else the tool's motorCmd);
+     * the command is the follower's / stage's DrivePowers as the vendored Swerve recorded them (Swerve.debug),
+     * else the tool's applied mixer input. Velocity is the bring-up's own pose, rotated into the robot frame.
+     */
+    private double[] driveSample(boolean following, SwervePod[] src) {
+        java.util.Arrays.fill(driveSample, Double.NaN);
+        for (int i = 0; i < POD_COUNT; i++) {
+            if (following && src != null && src[i] instanceof CoaxialPod) {
+                driveSample[i] = ((CoaxialPod) src[i]).getLastDrivePower();
+            } else {
+                driveSample[i] = motorCmd[i];
+            }
+        }
+        if (following) {
+            try {
+                Map<String, Object> dbg = pedro.drivetrain.debug();
+                driveSample[4] = asDouble(dbg.get("forward"));
+                driveSample[5] = asDouble(dbg.get("strafe"));
+                driveSample[6] = asDouble(dbg.get("rotation"));
+            } catch (RuntimeException e) {
+                // leave NaN
+            }
+        } else {
+            driveSample[4] = appliedForward;
+            driveSample[5] = appliedStrafe;
+            driveSample[6] = appliedTurn;
+        }
+        if (poseOk && headingOk) {
+            double c = Math.cos(headingRad), sn = Math.sin(headingRad);
+            driveSample[7] = poseVxIn * c + poseVyIn * sn;
+            driveSample[8] = -poseVxIn * sn + poseVyIn * c;
+            driveSample[9] = headingRateRadS;
+        }
+        return driveSample;
+    }
+
+    private static double asDouble(Object o) {
+        return o instanceof Number ? ((Number) o).doubleValue() : Double.NaN;
     }
 
     private final double[] followSample = new double[PodRecorder.FOLLOW_COLS];
@@ -1304,7 +1400,9 @@ public class SwerveBringUp extends OpMode {
      * whether or not heading hold is on (2026-10-10; it used to be heading-hold DRIVE only).
      */
     private boolean poseInUse() {
-        return mode == Mode.DRIVE || mode == Mode.FOLLOW;
+        // FORESIGHT added 2026-11-15: its fence check and room planning ran on the 5 Hz pose (staircase speed
+        // in the jolt recordings) - up to 200 ms, ~5 in at 25 in/s, of stale room.
+        return mode == Mode.DRIVE || mode == Mode.FOLLOW || mode == Mode.FORESIGHT;
     }
 
     /**
@@ -1426,6 +1524,9 @@ public class SwerveBringUp extends OpMode {
         try {
             pinpoint.update();
             double h = pinpoint.getHeading(AngleUnit.RADIANS);
+            // Freeze diagnosis (2026-11-15): how many reads in a row returned the bit-identical heading.
+            podoSameHeadingReads = h == podoLastHeading ? podoSameHeadingReads + 1 : 0;
+            podoLastHeading = h;
             headingOk = !Double.isNaN(h);
             if (headingOk) {
                 headingRad = h;
@@ -2006,6 +2107,7 @@ public class SwerveBringUp extends OpMode {
         driveForward = 0;
         driveStrafe = 0;
         driveTurn = 0;
+        driveRotDegS = 0;
         appliedForward = 0;
         appliedStrafe = 0;
         appliedTurn = 0;
@@ -2057,6 +2159,9 @@ public class SwerveBringUp extends OpMode {
             case FOLLOW:
                 runFollowMode();
                 break;
+            case FORESIGHT:
+                runForesightMode();
+                break;
             case IDLE:
             default:
                 // Servos limp so pods can be turned by hand for zeroing.
@@ -2080,6 +2185,13 @@ public class SwerveBringUp extends OpMode {
         // allStop cannot reach, and an abandoned holdPoint would keep servoing forever.
         if (mode == Mode.FOLLOW && next != Mode.FOLLOW && pedro != null) {
             pedroBreak();
+        }
+        // Leaving FORESIGHT: the stage drives the follower's own pods, which allStop cannot reach.
+        if (mode == Mode.FORESIGHT && next != Mode.FORESIGHT) {
+            fTuner.abort("mode changed to " + next);
+            if (pedro != null) {
+                pedro.drivetrain.stop();
+            }
         }
         // A wiring scan forces every turn servo to Direction.FORWARD so "positive power" is
         // unambiguous. Only finishWireScan restored them, so aborting a scan (STOP, another
@@ -2777,6 +2889,7 @@ public class SwerveBringUp extends OpMode {
             driveForward = 0;
             driveStrafe = 0;
             driveTurn = 0;
+            driveRotDegS = 0;
             // Zeroing the sticks is not enough under heading hold: the setpoint may still be up
             // to the lead cap ahead of the robot, and the heading PID would finish that rotation
             // with nobody at the controls. A watchdog trip means stop, so the setpoint comes back
@@ -2956,6 +3069,7 @@ public class SwerveBringUp extends OpMode {
                     driveForward = 0;
                     driveStrafe = 0;
                     driveTurn = 0;
+                    driveRotDegS = 0;
                     headingStuckSeconds = 0;
                     message = "Heading has not changed while turning - sensor looks dead. "
                             + "Heading hold disabled; recalibrate the Pinpoint.";
@@ -2988,6 +3102,19 @@ public class SwerveBringUp extends OpMode {
                 effStrafe = 0;
                 message = "Field-oriented drive lost heading - translation stopped.";
             }
+        }
+
+        if (driveRotDegS != 0 && (effForward != 0 || effStrafe != 0)) {
+            long nowNs = System.nanoTime();
+            if (drivePhaseNanos != 0) {
+                drivePhaseRad += Math.toRadians(driveRotDegS) * Math.min(0.1, (nowNs - drivePhaseNanos) / 1e9);
+            }
+            drivePhaseNanos = nowNs;
+            double c = Math.cos(drivePhaseRad);
+            double sn = Math.sin(drivePhaseRad);
+            double f0 = effForward;
+            effForward = f0 * c - effStrafe * sn;
+            effStrafe = f0 * sn + effStrafe * c;
         }
 
         // Hard limit: the saved box is enforced on every translation command, whoever sent it.
@@ -3165,6 +3292,112 @@ public class SwerveBringUp extends OpMode {
         }
         pedro.update();
     }
+
+    // ---------------------------------------------------------------- foresight tuner
+
+    /**
+     * One FORESIGHT tick. The fence check is the bring-up's own pose against centreBounds, every loop, before
+     * the stage acts: outside it, the stage is aborted and the follower's drivetrain stopped (BRAKE motors).
+     * The stage itself plans its stops short of the fence - a coasting robot cannot be clamped.
+     */
+    private void runForesightMode() {
+        if (pedro == null) {
+            setMode(Mode.IDLE);
+            return;
+        }
+        pedro.localizer.update();
+        if (!poseOk || !boxValid) {
+            fTuner.abort(!poseOk ? "pose unreadable" : "box lost");
+            setMode(Mode.IDLE);
+            message = fTuner.message();
+            return;
+        }
+        double[] cb = centreBounds(headingRad);
+        if (poseXIn < cb[0] || poseXIn > cb[2] || poseYIn < cb[1] || poseYIn > cb[3]
+                || keepOutClearance(poseXIn, poseYIn) < 0) {
+            fTuner.abort("left the fence at (" + fmt(poseXIn) + ", " + fmt(poseYIn) + ")");
+            setMode(Mode.IDLE);
+            message = fTuner.message();
+            return;
+        }
+        fTuner.update(foresightIo);
+        message = fTuner.message();
+        if (!fTuner.running()) {
+            setMode(Mode.IDLE);
+            message = fTuner.message();
+        }
+    }
+
+    /** Inches the robot centre can move from the current pose along (fx, fy) before the fence. */
+    private double fenceRoom(double fx, double fy) {
+        double[] cb = centreBounds(headingRad);
+        double room = Double.POSITIVE_INFINITY;
+        if (fx > 1e-9) room = Math.min(room, (cb[2] - poseXIn) / fx);
+        if (fx < -1e-9) room = Math.min(room, (cb[0] - poseXIn) / fx);
+        if (fy > 1e-9) room = Math.min(room, (cb[3] - poseYIn) / fy);
+        if (fy < -1e-9) room = Math.min(room, (cb[1] - poseYIn) / fy);
+        room = Math.max(0, room);
+        if (!keepOuts.isEmpty()) {
+            for (double d = 0; d < room; d += 0.5) {
+                if (keepOutClearance(poseXIn + fx * d, poseYIn + fy * d) < 0) {
+                    return d;
+                }
+            }
+        }
+        return room;
+    }
+
+    private final ForesightBoxTuner.Io foresightIo = new ForesightBoxTuner.Io() {
+        @Override
+        public void drive(com.pedropathing.drivetrain.DrivePowers powers) {
+            pedro.drivetrain.drive(powers, false);
+        }
+
+        @Override
+        public void coast() {
+            pedro.drivetrain.stop(false);
+        }
+
+        @Override
+        public com.pedropathing.math.Pose pose() {
+            return pedro.localizer.pose();
+        }
+
+        @Override
+        public double forwardVel() {
+            return pedro.localizer.twist().vx;
+        }
+
+        @Override
+        public double strafeVel() {
+            return pedro.localizer.twist().vy;
+        }
+
+        @Override
+        public double omega() {
+            return pedro.localizer.twist().omega;
+        }
+
+        @Override
+        public double room(double fx, double fy) {
+            return fenceRoom(fx, fy);
+        }
+
+        @Override
+        public double headingKpDefault() {
+            return Constants.headingKP;
+        }
+
+        @Override
+        public double headingBrakeLinearDefault() {
+            return Constants.headingBrakeLinear;
+        }
+
+        @Override
+        public double headingBrakeQuadraticDefault() {
+            return Constants.headingBrakeQuadratic;
+        }
+    };
 
     // ---------------------------------------------------------------- zeroing
 
@@ -3411,10 +3644,15 @@ public class SwerveBringUp extends OpMode {
                     com.pedropathing.revhub.drivetrains.Swerve.setDemandSlewDegPerSec(
                             doubleArg(cmd, "slew", 300));
                 }
+                if (cmd.get("rollout") != null) {
+                    com.pedropathing.revhub.drivetrains.Swerve.setSmallTurnRolloutS(
+                            doubleArg(cmd, "rollout", 0.3));
+                }
                 message = String.format(Locale.US,
-                        "Mixer: epsilon taper %s, demand slew %.0f deg/s.",
+                        "Mixer: epsilon taper %s, demand slew %.0f deg/s, small-turn roll-out %.2f s.",
                         com.pedropathing.revhub.drivetrains.Swerve.getEpsilonTaper() ? "on" : "off",
-                        com.pedropathing.revhub.drivetrains.Swerve.getDemandSlewDegPerSec());
+                        com.pedropathing.revhub.drivetrains.Swerve.getDemandSlewDegPerSec(),
+                        com.pedropathing.revhub.drivetrains.Swerve.getSmallTurnRolloutS());
                 break;
             }
 
@@ -3548,6 +3786,14 @@ public class SwerveBringUp extends OpMode {
                         Math.toRadians(doubleArg(cmd, "gate", Double.NaN)));
                 com.pedropathing.revhub.drivetrains.CoaxialPod.setScheduleRamp(
                         doubleArg(cmd, "ramp", Double.NaN));
+                // High-speed floor leg (2026-11-16): floorhi (<= 0 off), fhs / fhf drive power where it starts / is full.
+                com.pedropathing.revhub.drivetrains.CoaxialPod.setScheduleHighSpeed(
+                        doubleArg(cmd, "floorhi", Double.NaN), doubleArg(cmd, "fhs", Double.NaN),
+                        doubleArg(cmd, "fhf", Double.NaN));
+                // Demand-rate feed-forward (vendored 2026-11-15, default off): ffkv power per rad/s, fftau s.
+                com.pedropathing.revhub.drivetrains.CoaxialPod.setDemandRateFeedforward(
+                        doubleArg(cmd, "ffkv", Double.NaN), doubleArg(cmd, "fftau", Double.NaN),
+                        Math.toRadians(doubleArg(cmd, "ffmax", Double.NaN)));
                 PodCal c = cals[selected];
                 if ("all".equals(cmd.get("scope"))) {
                     for (PodCal each : cals) {
@@ -3595,7 +3841,11 @@ public class SwerveBringUp extends OpMode {
                 }
                 podsDirty = true;
                 saveCalibration();
-                message = "PIDF updated.";
+                double[] schNow = CoaxialPod.getScheduleTuning();
+                double[] ffNow = CoaxialPod.getDemandRateFeedforward();
+                message = String.format(Locale.US, "PIDF updated. Schedule floor %.2f, gate %.0f deg; demand-rate "
+                        + "ff kV %.4f tau %.3f s max %.0f deg/s.", schNow[0], Math.toDegrees(schNow[2]), ffNow[0], ffNow[1],
+                        Math.toDegrees(ffNow[2]));
                 break;
             }
             case "setRange":
@@ -3823,6 +4073,7 @@ public class SwerveBringUp extends OpMode {
                 driveForward = 0;
                 driveStrafe = 0;
                 driveTurn = 0;
+                driveRotDegS = 0;
                 lastDriveCmdMs = System.currentTimeMillis();
                 clearTrace(selected);
                 tracePod = -2;
@@ -4049,6 +4300,9 @@ public class SwerveBringUp extends OpMode {
                 //   tfp tfs tsp tss      forward/strafe primary/secondary kP individually
                 //   ti td                translational kI, kD (all four controllers)
                 //   fzpa lzpa            natural forward/strafe deceleration, in/s^2
+                //   hbl hbq              heading braking (lookahead) linear / quadratic coefficients
+                //   fbq sbq              forward/strafe quadratic brake coefficient, PINNED (else it
+                //                        follows fzpa/lzpa as 1/(2a), the way Constants derives it)
                 ForesightConfig fc = Constants.foresightConfig;
                 List<String> ignored = new ArrayList<>();
                 for (String k : new String[] {"tf", "dp", "di", "dd", "dt", "df", "cent"}) {
@@ -4077,6 +4331,10 @@ public class SwerveBringUp extends OpMode {
                 if (lzpa > 0) {
                     fStrDecel = lzpa;
                 }
+                fHeadBrakeLin = doubleArg(cmd, "hbl", fHeadBrakeLin);
+                fHeadBrakeQuad = doubleArg(cmd, "hbq", fHeadBrakeQuad);
+                fFwdBrakeQuad = doubleArg(cmd, "fbq", fFwdBrakeQuad);
+                fStrBrakeQuad = doubleArg(cmd, "sbq", fStrBrakeQuad);
                 applyFollowerGains();
                 if (pedro != null) {
                     pedroBreak();
@@ -4091,6 +4349,9 @@ public class SwerveBringUp extends OpMode {
                                 + "pedroStart to rebuild.",
                         fHeadingKP, fFwdPrimKP, fFwdSecKP, fStrPrimKP, fStrSecKP, fTransKI,
                         fTransKD, fFwdDecel, fStrDecel)
+                        + String.format(Locale.US, " Heading braking %.4f/%.4f, brake quad %s/%s.", fHeadBrakeLin,
+                                fHeadBrakeQuad, Double.isNaN(fFwdBrakeQuad) ? "derived" : String.valueOf(fFwdBrakeQuad),
+                                Double.isNaN(fStrBrakeQuad) ? "derived" : String.valueOf(fStrBrakeQuad))
                         + (ignored.isEmpty() ? "" : " IGNORED, no Pedro 3 equivalent: " + ignored);
                 break;
             }
@@ -4111,6 +4372,67 @@ public class SwerveBringUp extends OpMode {
             case "pedroStop":
                 setMode(Mode.IDLE);
                 message = "Follower stopped.";
+                break;
+            case "foresight": {
+                // stage=headingId|headingBrake|decel|brake|translational axis=forward|strafe p1= p2=
+                // pods=shipped|live. Always on a fresh follower, inside the box.
+                if (!poseOk) {
+                    message = "No pose - the Foresight stages need the Pinpoint.";
+                    break;
+                }
+                if (!boxValid) {
+                    message = "No box - the Foresight stages refuse to run without a fence. Mark the box first.";
+                    break;
+                }
+                ForesightBoxTuner.Stage st;
+                String sa = cmd.get("stage") == null ? "" : cmd.get("stage");
+                switch (sa) {
+                    case "headingId": st = ForesightBoxTuner.Stage.HEADING_ID; break;
+                    case "headingBrake": st = ForesightBoxTuner.Stage.HEADING_BRAKE; break;
+                    case "decel": st = ForesightBoxTuner.Stage.DECEL; break;
+                    case "brake": st = ForesightBoxTuner.Stage.BRAKE; break;
+                    case "translational": st = ForesightBoxTuner.Stage.TRANSLATIONAL; break;
+                    default:
+                        message = "foresight stage= must be headingId, headingBrake, decel, brake or translational.";
+                        st = null;
+                }
+                if (st == null) {
+                    break;
+                }
+                String ax = cmd.get("axis") == null ? "forward" : cmd.get("axis");
+                if (!"forward".equals(ax) && !"strafe".equals(ax)) {
+                    message = "foresight axis= must be forward or strafe.";
+                    break;
+                }
+                String podsArg = cmd.get("pods") == null ? "shipped" : cmd.get("pods");
+                if (!"shipped".equals(podsArg) && !"live".equals(podsArg)) {
+                    message = "foresight pods= must be shipped or live.";
+                    break;
+                }
+                setMode(Mode.IDLE);
+                try {
+                    buildPedro("live".equals(podsArg));
+                } catch (RuntimeException e) {
+                    pedro = null;
+                    pedroPods = null;
+                    message = "Follower build failed: " + e.getMessage();
+                    break;
+                }
+                pedro.localizer.update();
+                String refusal = fTuner.start(st, "forward".equals(ax), doubleArg(cmd, "p1", Double.NaN),
+                        doubleArg(cmd, "p2", Double.NaN), foresightIo);
+                if (refusal != null) {
+                    pedro.drivetrain.stop();
+                    message = "foresight REFUSED: " + refusal;
+                    break;
+                }
+                setMode(Mode.FORESIGHT);
+                message = fTuner.message();
+                break;
+            }
+            case "foresightStop":
+                setMode(Mode.IDLE);
+                message = "Foresight stage stopped.";
                 break;
             case "zeroTrim": {
                 // Rotates every pod's forward reference by the same angle. Exists because a
@@ -4414,6 +4736,13 @@ public class SwerveBringUp extends OpMode {
                 driveStrafe = Utils.clamp(doubleArg(cmd, "s", 0), -1.0, 1.0);
                 driveTurn = Utils.clamp(doubleArg(cmd, "t", 0), -1.0, 1.0);
                 driveFieldOriented = doubleArg(cmd, "foc", 0) != 0;
+                double rot = Utils.clamp(doubleArg(cmd, "rot", 0), -720.0, 720.0);
+                if (rot == 0 || driveRotDegS == 0) {
+                    // Entering (or leaving) a sweep starts the phase at the stick's own direction.
+                    drivePhaseRad = 0;
+                    drivePhaseNanos = 0;
+                }
+                driveRotDegS = rot;
                 lastDriveCmdMs = System.currentTimeMillis();
                 message = "Drive test active.";
                 break;
@@ -4823,6 +5152,25 @@ public class SwerveBringUp extends OpMode {
                 .append(",\"vx\":").append(fmt(poseVxIn))
                 .append(",\"vy\":").append(fmt(poseVyIn))
                 .append('}');
+        // Pinpoint device state, for the heading freeze after app restarts (2026-11-15): the driver keeps the
+        // OLD values whenever a read looks corrupt - with LOCAL_TEST that includes "loopTime < 1" on v1/v2
+        // firmware - so a stalled device reads as a frozen pose with zero rates.
+        if (pinpoint != null) {
+            try {
+                sb.append(",\"pinpointDev\":{\"status\":\"").append(pinpoint.getDeviceStatus().name())
+                        .append("\",\"loopTimeUs\":").append(pinpoint.getLoopTime())
+                        .append(",\"hz\":").append(fmt(pinpoint.getFrequency()))
+                        .append(",\"version\":").append(pinpoint.getDeviceVersion())
+                        .append(",\"encX\":").append(pinpoint.getEncoderX())
+                        .append(",\"encY\":").append(pinpoint.getEncoderY())
+                        .append(",\"yawScalar\":").append(fmt(pinpoint.getYawScalar()))
+                        .append(",\"headingRaw\":").append(Double.toString(podoLastHeading))
+                        .append(",\"sameHeadingReads\":").append(podoSameHeadingReads)
+                        .append('}');
+            } catch (RuntimeException e) {
+                sb.append(",\"pinpointDev\":{\"error\":\"").append(esc(String.valueOf(e))).append("\"}");
+            }
+        }
         sb.append(",\"pedro\":{\"active\":").append(mode == Mode.FOLLOW)
                 .append(",\"job\":\"").append(esc(pedroJob)).append('"')
                 .append(",\"pods\":\"").append(pedro == null ? "none"
@@ -4848,6 +5196,7 @@ public class SwerveBringUp extends OpMode {
             sb.append(",\"busy\":false");
         }
         sb.append('}');
+        fTuner.appendJson(sb);
         sb.append(",\"box\":{\"valid\":").append(boxValid)
                 .append(",\"minX\":").append(fmt(boxMinX))
                 .append(",\"minY\":").append(fmt(boxMinY))

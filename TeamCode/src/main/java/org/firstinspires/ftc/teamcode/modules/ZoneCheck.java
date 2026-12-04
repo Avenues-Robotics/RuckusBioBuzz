@@ -29,13 +29,25 @@ public class ZoneCheck {
             x = pose.x() - offset * Math.sin(pose.heading());
             y = pose.y() + offset * Math.cos(pose.heading());
         }
-        xQuadrant = (int)Math.floor(x / (SystemConstants.Zone.FIELD_SIZE / SystemConstants.Zone.xQuality));
-        yQuadrant = (int)Math.floor(y / (SystemConstants.Zone.FIELD_SIZE / SystemConstants.Zone.yQuality));
-        if (map == null || yQuadrant < 0 || yQuadrant >= map.length || map[yQuadrant] == null
-                || xQuadrant < 0 || xQuadrant >= map[yQuadrant].length) {
+        double cw = SystemConstants.Zone.FIELD_SIZE / SystemConstants.Zone.xQuality;
+        double ch = SystemConstants.Zone.FIELD_SIZE / SystemConstants.Zone.yQuality;
+        xQuadrant = (int)Math.floor(x / cw);
+        yQuadrant = (int)Math.floor(y / ch);
+        if (cell(xQuadrant, yQuadrant)) {
+            return true;
+        }
+        // The hive has two ends (HivePosition UP_POS / DOWN_POS) and the turret aims at the near one, so the zone
+        // painted at the audience end also holds, flipped top-to-bottom, at the far end (operator 2026-12-03: "far
+        // half has no zone"). getZone() keeps reporting the unflipped cell.
+        return SystemConstants.Zone.MIRROR_FAR_HALF
+                && cell(xQuadrant, (int)Math.floor((SystemConstants.Zone.FIELD_SIZE - y) / ch));
+    }
+
+    private boolean cell(int cx, int cy) {
+        if (map == null || cy < 0 || cy >= map.length || map[cy] == null || cx < 0 || cx >= map[cy].length) {
             return false;
         }
-        return map[yQuadrant][xQuadrant] == 1;
+        return map[cy][cx] == 1;
     }
     public int[] getZone(){
         return new int[]{xQuadrant, yQuadrant};

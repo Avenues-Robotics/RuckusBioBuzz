@@ -16,10 +16,21 @@ import org.firstinspires.ftc.teamcode.systems.Turret;
 public class ShootingRegression {
 
     // ---- fitted values (written by mechtune.py export --only regression --write) ----
-    public static double[] POLLEN_COEFFS = {0, 1};
+    // STOPGAP 2026-11-15, not a fit: a flat 2400 ticks/s (~90% of the 2650-2675 measured at full power, 12.6 V;
+    // operator: the hive needs ~100% power from a normal distance, and 2400 leaves headroom to recover after a
+    // shot on a sagging battery). Replace with a Regression-tab fit. Was {0, 1}: ticks/s = inches, ~4% power.
+    // 2026-11-16: pollen flywheel re-geared 24:20 (wheel 1.2x the motor) -> 35:21 (1.667x). The target is MOTOR
+    // encoder ticks/s, so the same wheel speed is 2400 x 1.2 / (35/21) = 1728. Motor then at ~65% of its loaded max
+    // (2650) instead of ~91% - room to recover after a shot and to hold speed on a sagging battery (model estimate,
+    // FINDINGS 2026-11-15). Still a stopgap: re-fit on the Regression tab, and re-check the PIDF, at the new gearing.
+    // 35:21 installed 2026-11-16 (operator; no flywheel weight yet): 2400 x 1.2 / (35/21) = 1728 - same wheel speed
+    // as 2400 at 24:20. Re-fit on the Regression tab.
+
     public static double[] NECTAR_COEFFS = {0, 1};
     /** {min, max} distance (inches) the fit was recorded over. */
-    public static double[] POLLEN_RANGE = {0, 1000};
+    // 2026-11-30 (operator-supplied fit): was {1154.23, -1.56488, 0.0432406} over {30.5, 79.9} (2026-11-23).
+    public static double[] POLLEN_COEFFS = {1121.37, -0.571484, 0.0230568};
+    public static double[] POLLEN_RANGE = {43.3, 86};
     public static double[] NECTAR_RANGE = {0, 1000};
 
     private final Turret aiming;

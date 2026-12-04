@@ -24,14 +24,14 @@ controls it.
 | Init + START `Swerve Bring-Up` / `Mechanism Tuner` with `ftcdash.py` | Put the robot on or off blocks, strap it down |
 | Read `/swerve/state` and pull `/swerve/rec.csv` | Turn pods by hand, mark box corners, confirm the floor is clear |
 | Send `/swerve/cmd` commands, once the gates in §3 pass | Reply "clear" before you start any OpMode that moves on START |
-| Stop motion: `robot.py stop`, and `robot.py estop` as a last resort | Press **STOP** on the Driver Station. This is the real emergency stop |
-| Write `FINDINGS.md`, `RUN_STATE.md`, commits | |
+| Stop motion: `robot.py stop`, and `robot.py estop` as a last resort | Install / start by hand when adb or the dashboard can't reach the hub |
+| Write `FINDINGS.md`, `RUN_STATE.md`, commits | Press **STOP** on the Driver Station. This is the real emergency stop |
 
-`tools/swervetune/ftcdash.py` inits and starts OpModes through FTC Dashboard
-(`python tools/swervetune/ftcdash.py "Swerve Bring-Up"`, `... status`, `... stop`). Use it freely
-for OpModes that idle until commanded. **Never** use it to start an auto, a Pedro tuner,
+`tools/swervetune/ftcdash.py` is a WebSocket client that inits, starts and stops OpModes through FTC
+Dashboard (`python tools/swervetune/ftcdash.py "Swerve Bring-Up"`, `... status`, `... stop`). Use it
+freely for OpModes that idle until commanded. **Never** use it to start an auto, a Pedro tuner,
 `PreMatchSystemCheck` or anything else that moves on START until the operator has replied "clear"
-to a banner naming that OpMode (`CLAUDE.md` rule 5).
+to a banner naming that OpMode (`CLAUDE.md` rule 5). `robot.py estop` uses it to stop.
 
 Never call `GET /swerve/restart`: it restarts the whole Robot Controller app. Never call
 `/swerve/config?write=1` or `?builtin=…`: they change the active hardware config. Both need the
@@ -224,7 +224,10 @@ fence.
 After "ready":
 1. `python robot.py check` → 0.
 2. On tiles, drive at the lowest meaningful power for about 1 s and confirm the pose moved the way
-   you expected: `python robot.py drive --f 0.12 --sec 1.0 --confirmed-floor`.
+   you expected: `python robot.py drive --f 0.30 --sec 1.0 --confirmed-floor`. (This said 0.12
+   until 2026-11-14: on the rebuilt pods 0.12 and 0.20 do not break the drivetrain loose on tiles
+   at all - stalled-motor current, zero motion - and 0.30, the default cap, moves ~10 in/s.
+   FINDINGS 2026-11-14 evening. A smoke test that does not move proves nothing.)
 3. Only then run the real experiment.
 
 Pass `--confirmed-floor` **only** if this session's operator reply said the robot is on the floor.
@@ -267,7 +270,7 @@ commands need the box either way). `pedrocheck.py` likewise needs `--confirmed-f
 
 | Action | Params | Notes |
 |---|---|---|
-| `drive` | `f s t` in [-1,1], `foc=0\|1` | Robot frame unless `foc=1`. Enters DRIVE mode. **400 ms watchdog.** Use `robot.py drive`, never a one-shot |
+| `drive` | `f s t` in [-1,1], `foc=0\|1`, `rot=` deg/s | Robot frame unless `foc=1`. `rot` (2026-11-15) rotates the (f, s) vector by that rate every loop, OpMode-side - a smooth stick sweep (`robot.py drive --rot`). Enters DRIVE mode. **400 ms watchdog.** Use `robot.py drive`, never a one-shot |
 | `pidStep` / `pidStepAll` | `deg` | **Absolute** wheel heading, not a relative step. One pod (the selected one) / all four |
 | `rawServo` | `pod pow sec` | Open loop; `sec` ≤ 5. A duplicate restarts the dwell timer |
 | `nudge` / `spinServo` | `pod`, `dir` | Jog the selected pod |
@@ -440,9 +443,11 @@ Escalation ladder, fastest safe option first:
 1. `./gradlew :TeamCode:assembleDebug` must pass. Commit.
 2. Batch: a deploy is expensive, so put experiments behind runtime `/cmd` toggles so one install
    carries many A/B arms. Anything in `Constants.java` is compiled in, so changing it costs a deploy.
-3. Install and start it yourself (`CLAUDE.md` §10): `adb connect` → `adb install -r` → `am start` →
-   poll `ftcdash.py status` → `ftcdash.py "Swerve Bring-Up"`. Read volts from `/state`. Ask the
-   operator only for something physical (surface change, a box re-mark), batched as usual.
+3. Install and start it yourself (`CLAUDE.md` §10): `ftcdash.py stop` (saves the box witness) →
+   `adb connect` → `adb install -r` → `am start` → poll `ftcdash.py status` →
+   `ftcdash.py "Swerve Bring-Up"`. Read volts from `/state`. Anything physical the deploy needs
+   (battery, placing the robot, a box re-mark) goes in one OPS REQUEST; if the hub is unreachable,
+   or an install or launch fails twice, the operator installs and starts it.
 4. Once the OpMode is running:
    - `robot.py check`.
    - Read `box.valid` and `message`. The box may have reloaded, or been discarded by the frame

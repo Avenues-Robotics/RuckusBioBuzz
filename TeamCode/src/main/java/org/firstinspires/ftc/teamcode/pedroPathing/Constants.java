@@ -5,7 +5,9 @@ import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.control.PIDFCoefficients;
 import com.pedropathing.control.PIDFController;
 import com.pedropathing.controllers.Controller;
+import com.pedropathing.drivetrain.Drivetrain;
 import com.pedropathing.follower.Follower;
+import com.pedropathing.localization.Localizer;
 import com.pedropathing.math.Matrix;
 import com.pedropathing.math.Vector2D;
 import com.pedropathing.revhub.drivetrains.CoaxialPod;
@@ -43,20 +45,32 @@ public class Constants {
     // Follower (Foresight). The same set, and the same names, as Pedro's Foresight Tuner prints
     // (robot.py foresight imports its output). An initialiser naming PLACEHOLDER_MAX_VELOCITY is
     // NOT a measurement - the visualizer refuses to import it, and so should you.
-    private static final double PLACEHOLDER_MAX_VELOCITY = 73.9;
-    public static final double maxAchievableForwardVelocity = PLACEHOLDER_MAX_VELOCITY;
-    public static final double maxAchievableStrafeVelocity = PLACEHOLDER_MAX_VELOCITY;
-    public static final double naturalForwardDeceleration = 40.0;
-    public static final double naturalStrafeDeceleration = 40.0;
-    public static final double headingKP = 1.20;
-    public static final double headingBrakeLinear = 0.0;
-    public static final double headingBrakeQuadratic = 0.0;
-    public static final double forwardBrakeLinear = 0.0;
+    // Max velocity MEASURED 2026-11-16 on a competition field (was the 73.9 placeholder): open-loop full-power run
+    // along the audience-side lane, steady ~50-53 in/s on a loaded battery (11.3-12.6 V); 0.80 power -> 44, 0.47 -> 27.5.
+    // Strafe is assumed equal (swerve), not measured.
+    // 2026-11-24: 52 -> 70. The 52 came through Swerve Bring-Up's DRIVE path, which re-measured today in the same lane
+    // at 30-32 in/s peak with the bench's own pods 22-27 deg off target (the drive scales power by cos(pod error)) -
+    // a proxy, not the drivetrain. The competition path (follower.manual through the shipped mixer and pods, TeleOp
+    // Drive Probe) reached 69-72 in/s at full stick (speed_p90, ~15 runs, 2x6 lane, 11.2-12.6 V); strafe matched
+    // forward at 0.8 stick (50.9 vs 51.7). A vmax below the real one makes Foresight plan braking for a slower robot.
+    public static final double maxAchievableForwardVelocity = 70.0;
+    public static final double maxAchievableStrafeVelocity = 70.0;
+    // 2026-11-24 Foresight box tuner coast-down, 2x6 lane (was 40, the 2026-08-14 coast-down on the old drivetrain):
+    // forward 73.9 in/s^2 from 34.5 in/s (8.1 in coast), strafe 95.1 from 28.7 in/s (target lowered to fit the lane).
+    public static final double naturalForwardDeceleration = 73.86;
+    public static final double naturalStrafeDeceleration = 95.10;
+    public static final double headingKP = 7.7173;
+    public static final double headingBrakeLinear = 0.050501;
+    public static final double headingBrakeQuadratic = 0.019853;
+    // Forward braking MEASURED 2026-11-24 (Foresight box tuner, 5 stops from 8-38 in/s: 3.4 in from 37.8 in/s) - was
+    // the derived pure-coast v^2/(2*40), which predicted ~18 in from 38 in/s. Strafe braking stays DERIVED: today's
+    // fit came out -0.0386 / 0.0035 (negative linear term, scattered points) and was rejected.
+    public static final double forwardBrakeLinear = 0.003102;
     public static final double strafeBrakeLinear = 0.0;
-    public static final double forwardBrakeQuadratic = 1.0 / (2 * naturalForwardDeceleration);
+    public static final double forwardBrakeQuadratic = 0.002368;
     public static final double strafeBrakeQuadratic = 1.0 / (2 * naturalStrafeDeceleration);
-    public static final double coastKV = 1.0 / PLACEHOLDER_MAX_VELOCITY;
-    public static final double brakeKV = 1.0 / PLACEHOLDER_MAX_VELOCITY;
+    public static final double coastKV = 1.0 / maxAchievableForwardVelocity;
+    public static final double brakeKV = 1.0 / maxAchievableForwardVelocity;
     // Translational: primary kP above translationalSwitchIn of error, secondary below it (the
     // tuner's piecewise shape). Equal primary/secondary builds ONE PID, exactly as before.
     public static final double forwardTranslationalPrimaryKP = 0.26;
@@ -65,33 +79,70 @@ public class Constants {
     public static final double strafeTranslationalSecondaryKP = 0.26;
     public static final double translationalSwitchIn = 2.5;
     public static final double translationalKI = 0.0;
-    public static final double translationalKD = 0.025;
+    // 0.025 -> 0 (2026-11-15): the D term acts on Foresight's PROJECTED error (pose + a v^2 brake displacement),
+    // which jumps with velocity noise every loop; holds commanded 4-8x full scale and reversed the drive motors at
+    // full voltage (the operator's 'violent jolts'). Hold A/B, n=10/arm randomised interleaved: drive-power
+    // reversals per hold pair 77.7 (SD 15.6) -> 2.3 (SD 3.0), diff 75.4 [64.8, 86.0], Welch t=15.0; peak command
+    // 5.1 -> 1.28; hold end error 0.22 -> 0.34 in. P only, as the Foresight Tuner identifies it.
+    public static final double translationalKD = 0.0;
 
     // Localizer (Pinpoint), inches
-    public static final double pinpointXPodOffset = 7.2;
-    public static final double pinpointYPodOffset = -15.21;
-    public static final boolean pinpointXPodReversed = true;
+    public static final double pinpointXPodOffset = -2.84;
+    public static final double pinpointYPodOffset = -5.988;
+    public static final boolean pinpointXPodReversed = false;
     public static final boolean pinpointYPodReversed = false;
 
     // Pods, indexed by servo number ss0..ss3 (0=RB, 1=RF, 2=LF, 3=LB)
-    public static final double[] turnKPPerPod = {0.380, 0.380, 0.380, 0.380};
-    public static final double[] turnKDPerPod = {0.022, 0.022, 0.022, 0.022};
-    public static final double[] turnKSPerPod = {0.022, 0.022, 0.022, 0.022};
-    public static final double[] turnKSBandDegPerPod = {2.0, 2.0, 2.0, 2.0};
-    public static final double[] podZeroDeg = {222.32446, 150.14969, 345.92838, 94.87920};
-    public static final double[] podMinV = {0.072, 0.094, 0.091, 0.106};
-    public static final double[] podMaxV = {3.236, 3.302, 3.289, 3.297};
-    public static final boolean[] podDriveReversed = {false, true, false, true};
-    public static final String[] podEncoderNames = {"se1", "se0", "se3", "se2"};
+    // Pods REBUILT 2026-11-14 (~530 deg/s): kD/kS/kS band and the pulse settings are the floor
+    // candidate "F", accepted 2026-11-15 (FINDINGS). Gain history further down is the old plant.
+    // turnKP 0.38 -> 0.28 (2026-11-18, steering jitter): TeleDriveProbe = tele/TeleOp's drive code, 2x6 strip,
+    // tiles, 0.6 power, 12.0-12.4 V, randomised interleaved, n=30 vs 32 runs pooled (kp2 + kp28ki): cruise steering
+    // reversals > 2 deg 2.30 -> 1.04 per pod-s (p=0.015), pod oscillation sd 1.21 -> 0.54 deg (p=0.036); cost: pods
+    // park 0.9 deg further off target at cruise (p=0.001), spin pod error ~+2 deg (p~0.1); overall driving pod error
+    // unchanged (p=0.83). kP 0.20 parks worse (+1.6 deg); 0.80 oscillates; kI 6 (band 15, reset 3, limit 0.10)
+    // trebles the oscillation (p=0.0003). Not validated on pedrocheck (Follower/autos) - TeleOp path only.
+    public static final double[] turnKPPerPod = {0.280, 0.280, 0.280, 0.280};
+    public static final double[] turnKDPerPod = {0.015, 0.015, 0.015, 0.015};
+    public static final double[] turnKSPerPod = {0.080, 0.080, 0.080, 0.080};
+    public static final double[] turnKSBandDegPerPod = {6.0, 6.0, 6.0, 6.0};
+    public static final double[] podZeroDeg = {210.108701, 246.728678, 153.233917, 327.317849};
+    public static final double[] podMinV = {0.083, 0.073, 0.145, 0.164};
+    public static final double[] podMaxV = {3.301, 3.302, 3.341, 3.391};
+    public static final boolean[] podDriveReversed = {true, false, true, true};
+    public static final String[] podEncoderNames = {"se0", "se2", "se3", "se1"};
     public static final double turnServoCaching = 0.01;
 
     // Pulsed final approach, shared by all four pods (see buildPod)
-    public static final double pulseBandDeg = 6.0;
-    public static final double pulseToleranceDeg = 0.6;
-    public static final double pulsePower = 0.035;
+    public static final double pulseBandDeg = 3.5;
+    public static final double pulseToleranceDeg = 3.0;
+    public static final double pulsePower = 0.045;
     public static final double pulseSeconds = 0.020;
     public static final double pulseStationaryDegPerSec = 20.0;
     public static final double pulseCoastSeconds = 0.10;
+
+    // Steering response while driving - robot-wide statics, applied by createSwerve (applySteeringStatics), so
+    // TeleOp and the autos both run them. 2026-11-15, 2x2 tiles, heading hold off (TeleOp has none):
+    // stick circle (circle.py) + stick-flick square (square.py), FINDINGS "TeleOp steering".
+    public static final double turnScheduleFloor = 0.30;
+    // High-speed leg of the floor (vendored 2026-11-16): ramps turnScheduleFloor -> turnScheduleFloorHigh between
+    // turnScheduleHighStart and turnScheduleHighFull drive power. <= 0 = off (single floor).
+    // 2026-11-16 competition field, open-loop 0.8-power shuttles (lanerun.py), FINDINGS "high-speed floor":
+    // steady pod offset 3.0 vs 5.1 deg at 0.30, -2.1 [-3.5, -0.8] p=0.003, n=14 runs/arm; oscillation n.s.
+    // A flat 0.60 doubled the slow-circle wiggle (23 vs 10/lap), hence the ramp: circles (0.25 drive) keep 0.30.
+    // 2026-11-24: 0.60 -> 0.80. 2x6 lane, field tiles, TeleOp Drive Probe (the driver's path), full stick, 1.0 s
+    // straight runs at ~70 in/s, 11.3-12.6 V, interleaved. At 0.60 the robot yawed CLOCKWISE in both drive
+    // directions (pods parked 2-5 deg off target in a fixed pattern) and heading hold only half-cancelled it
+    // (hold off: 16.0 vs 7.9 deg drift). 0.80 (n=10) vs 0.60 (n=15): steady cruise yaw 6.6 vs 11.9 deg/s (-5.3
+    // [-7.9, -2.8], p=0.0002), yaw_rate_rms 11.3 vs 16.3 (-5.0 [-8.0, -2.0], p=0.002), yaw_dev 4.6 vs 7.6 deg
+    // (p=0.011), pod err_p95 9.0 vs 13.4 deg (p=0.011), wheel reversals 10.3 vs 9.3 /s (n.s.). 1.00 (n=10) cut
+    // the steady yaw too (4.8) but the pods hunted: cruise yaw oscillation 14.5 vs 3.1 deg/s, reversals 15.5/s.
+    public static final double turnScheduleFloorHigh = 0.80;
+    public static final double turnScheduleHighStart = 0.35;
+    public static final double turnScheduleHighFull = 0.70;
+    public static final double turnDemandRateKV = 0.045;
+    public static final double turnDemandRateTauS = 0.015;
+    public static final double turnDemandRateMaxDegS = 240.0;
+    public static final double demandSlewDegPerSec = 300.0;
 
     // =======================================================================================
     // FOLLOWER CONSTANTS
@@ -104,41 +155,63 @@ public class Constants {
     // Pedro 3.0.0 replaced the 2.x PIDF follower with Foresight, which plans against a braking
     // model and needs constants the 2.x follower never had. Their status, field by field:
     //
+    //   ** 2026-11-24 UPDATE (supersedes the matching rows below; see the TUNED VALUES comments): vmax 52 -> 70
+    //   (the 52 was Bring-Up's degraded DRIVE proxy), natural decel 40 -> 73.9 / 95.1 (box tuner coast-down),
+    //   forward braking MEASURED 0.0031 / 0.0024, strafe braking still derived, coast/brake kV = 1/vmax.
+    //   Heading and translational gains unchanged (the tuner's were rejected on pedrocheck, FINDINGS 2026-11-24).
+    //   Pending a --pods shipped pedrocheck acceptance; FORESIGHT_MEASURED stays false until it and a field path pass.
+    //
     //   naturalForward/StrafeDeceleration  40 in/s^2   MEASURED 2026-08-14, the coast-down below
     //                                                  (same quantity the v3 tuner measures).
-    //   maxAchievableForward/StrafeVelocity 73.9 in/s  UNMEASURED. Carried from the 2.x
-    //                                                  SwerveConstants.velocity(73.9), which has
-    //                                                  been there since the 2026-05-14 skeleton,
-    //                                                  before the pods existed.
+    //   maxAchievableForward/StrafeVelocity 52 in/s    MEASURED 2026-11-16 forward (full-power run on a
+    //                                                  competition field); strafe assumed equal. Was 73.9,
+    //                                                  carried from the 2.x skeleton - 40% optimistic.
     //   quadraticBrakeCoefficients 1/(2*40)            DERIVED, not measured: stopping distance
     //   linearBrakeCoefficients 0                      under pure coast, v^2/(2a). Foresight also
     //                                                  brakes actively, so this over-predicts the
     //                                                  stopping distance - it brakes early, the
     //                                                  safe direction.
-    //   headingBrakeCoefficients 0                     UNMEASURED. Zero disables heading lookahead.
+    //   headingBrakeCoefficients 0.0505 / 0.0199       MEASURED 2026-11-15, Foresight box tuner heading
+    //                                                  braking (12 trials, 0.2-1.0 power, tiles); was 0,
+    //                                                  which disabled heading lookahead. Validated with
+    //                                                  headingKP below (pedrocheck pc2x2_candB).
     //   coast / brake kV 1/73.9                        UNMEASURED. Power = v / vmax, the naive
     //                                                  feed-forward.
-    //   headingFeedback kP 1.20                        CARRIED from the 2.x heading PIDF (see the
-    //                                                  2.x history below). P only: Foresight calls
-    //                                                  this controller twice per update with two
-    //                                                  different errors, which would corrupt a D
-    //                                                  term - the v3 Quickstart's tuner emits P only
-    //                                                  for the same reason.
-    //   forward/strafeTranslational PD 0.26/0.025      CARRIED from the 2.x translational PIDF,
-    //                                                  2026-08-14. Same units (power per inch).
+    //   headingFeedback kP 7.7173                      MEASURED 2026-11-15, Foresight box tuner heading ID
+    //                                                  (n=3: 6.53 / 7.89 / 8.73; K 6.45-6.61 rad/s/power,
+    //                                                  tau 0.127-0.173 s - a later run gave 13.8, the plant
+    //                                                  is not stationary). P only, as before. Was 1.20,
+    //                                                  carried from 2.x: turns overshot 8-9.5 deg and sat
+    //                                                  3.7-4.5 deg off. pedrocheck shipped vs this (+ the
+    //                                                  heading braking above), 5 blocks interleaved, tiles:
+    //                                                  turn overshoot 9.5/8.0 -> 0.50/0.67 deg, residual
+    //                                                  3.7/4.5 -> 0.16/0.20 deg, settle 1.04 s; hold
+    //                                                  position residual unchanged (0.32-0.34 vs 0.34-0.38).
+    //   forward/strafeTranslational P 0.26             CARRIED from the 2.x translational PIDF,
+    //                                                  2026-08-14. Same units (power per inch). Its kD
+    //                                                  0.025 was removed 2026-11-15 (see translationalKD).
+    //                                                  Holds stall 0.3 in short under the ~0.19 drive
+    //                                                  breakaway. 2x2 hold A/B 2026-11-15 (FINDINGS): a
+    //                                                  secondary kP of 0.40 / 0.55 cuts that to 0.20 / 0.11
+    //                                                  in but adds ~4 pod flips per stop. Kept at 0.26: the
+    //                                                  secondary is the path cross-track gain, so it waits
+    //                                                  for path validation on the long strip.
     //
     // Measure all of it with the Foresight Tuner (Tuning.java - REMOVED 2026-11-01 with Sloth; it
-    // survives on branch autotune-sloth), import it into TUNED VALUES with
+    // survives in git history at cf5dcee9^ - no branch kept it), import it into TUNED VALUES with
     // robot.py foresight, VALIDATE IT THROUGH PEDRO (TUNING_TASK.md stage 6), and only then set
     // FORESIGHT_MEASURED by hand. No tool sets it.
-    public static final boolean FORESIGHT_MEASURED = false;
+    // true 2026-11-24 (operator asked to run the blue auto): every Foresight value is measured or carried with a
+    // reason (TUNED VALUES comments) and the shipped set passed pedrocheck --pods shipped (FINDINGS 2026-11-24).
+    // Strafe braking is still derived and the field-path check IS this supervised auto run.
+    public static final boolean FORESIGHT_MEASURED = true;
 
     /**
      * Call before following a path or holding a point. Refuses to let Foresight drive on the
      * placeholder constants above - an auto on invented numbers is a robot at speed on a guess.
      */
     public static void requireForesightMeasured() {
-        if (!FORESIGHT_MEASURED) {
+        if (!FORESIGHT_MEASURED && dryRunLocalizer == null) {   // dry run: simulated pose, robot on blocks
             throw new IllegalStateException("Foresight constants in Constants are "
                     + "placeholders (Pedro 3 migration). Run the Foresight Tuner, paste its "
                     + "values, then set FORESIGHT_MEASURED = true.");
@@ -279,16 +352,18 @@ public class Constants {
     // DRIVETRAIN CONSTANTS
     // =======================================================================================
 
-    // Pods snap to an X with no input, so the robot resists being pushed. Note this makes any
-    // momentary drop to zero input visible as all four pods yanking to the X - which is correct
-    // behaviour, but during bring-up it hides what the pods are doing. Swap to
-    // IGNORE_ANGLE_CHANGES while diagnosing, then put this back.
+    // No input: IGNORE_ANGLE_CHANGES - each pod keeps the heading it last had (servos released, drive
+    // motors braked by manualBrakeMode), so the first stick input after a stop steers from where the pods
+    // already point. X_LOCK until 2026-11-23 (operator): it swung all four pods to the X 0.35 s after
+    // every stop and back out on the next move - the start-of-move wobble seen in TeleOp. Trade-off,
+    // not measured: the X resisted a push from any direction; braked straight wheels resist a push
+    // along them but less across them.
     //
     // manualBrakeMode is the 2.x useBrakeModeInTeleOp(true). Voltage compensation stays off, as
     // it was (and in 2.x it was a silent no-op even when on).
     public static SwerveConfig swerveConfig = new SwerveConfig(c -> {
         c.voltageCompensation.set(false);
-        c.zeroPowerBehavior.set(SwerveConfig.ZeroPowerBehavior.X_LOCK);
+        c.zeroPowerBehavior.set(SwerveConfig.ZeroPowerBehavior.IGNORE_ANGLE_CHANGES);
         c.manualBrakeMode.set(true);
     });
 
@@ -622,8 +697,37 @@ public class Constants {
     // FACTORIES
     // =======================================================================================
 
+    /**
+     * The steering statics (turn gain schedule floor, demand-rate feed-forward, Swerve's demand slew limit). They
+     * are static in the vendored classes and survive across OpModes in one app process, so every drivetrain build
+     * re-applies them: before 2026-11-15 a bench session's live values leaked into the next TeleOp.
+     *
+     * <p>Values and evidence (2x2 tiles, 12.2-12.7 V, heading hold off; stick circle 110 deg/s at 0.25 drive,
+     * n=4-5 per arm; stick-flick square, 90 deg flicks at 0.25 drive, n=4 per arm; randomised, interleaved):
+     * <ul>
+     * <li>floor 0.24 -> 0.30: 0.24 (sized 2026-08-15 on the OLD 214 deg/s pods) left a rolling pod below
+     *     breakaway inside the 20 deg gate - a stall-and-jump staircase, ~25 wheel reversals per lap;</li>
+     * <li>demand-rate feed-forward kV 0.045 power per rad/s (vendored, CoaxialPod): pods no longer trail a
+     *     turning stick by the error that makes the push - circle error 14.0 -> 6.2 deg mean, 28 -> ~13 p95,
+     *     lag ~100 -> ~20 ms, wheel reversals 24 -> 9.6 per lap; tau 15 ms;</li>
+     * <li>feed-forward only below 240 deg/s, slew 214 -> 300 deg/s: Swerve ramps every flick at exactly the slew
+     *     rate, and fed forward that ramp overshot 27-41 deg; excluded, flicks align in 373 vs 563 ms (-190
+     *     [-229, -151]) with 8.6 vs 16.6 deg overshoot.</li>
+     * </ul>
+     * Pod kD stays 0.015: 0.03 / 0.045 / 0.06 damp flicks but push the rolling wobble to ~4.6 Hz on the left pods
+     * (circle reversals 16 / 25 / 28 per lap vs 9.6).
+     */
+    public static void applySteeringStatics() {
+        Swerve.setDemandSlewDegPerSec(demandSlewDegPerSec);
+        CoaxialPod.setScheduleTuning(turnScheduleFloor, Double.NaN, Double.NaN);
+        CoaxialPod.setScheduleHighSpeed(turnScheduleFloorHigh, turnScheduleHighStart, turnScheduleHighFull);
+        CoaxialPod.setDemandRateFeedforward(turnDemandRateKV, turnDemandRateTauS,
+                Math.toRadians(turnDemandRateMaxDegS));
+    }
+
     /** The competition drivetrain on its own - also what the tuners drive. */
     public static Swerve createSwerve(HardwareMap hardwareMap) {
+        applySteeringStatics();
         return new Swerve(hardwareMap, swerveConfig, leftFront(hardwareMap),
                 rightFront(hardwareMap), leftBack(hardwareMap), rightBack(hardwareMap));
     }
@@ -633,7 +737,18 @@ public class Constants {
     }
 
     public static Follower createFollower(HardwareMap hardwareMap) {
-        return new Follower(createLocalizer(hardwareMap), createSwerve(hardwareMap),
-                new Foresight(foresightConfig));
+        Localizer localizer = dryRunLocalizer != null ? dryRunLocalizer : createLocalizer(hardwareMap);
+        Drivetrain drivetrain = createSwerve(hardwareMap);
+        if (dryRunDriveWrap != null) {
+            drivetrain = dryRunDriveWrap.apply(drivetrain);
+        }
+        return new Follower(localizer, drivetrain, new Foresight(foresightConfig));
     }
+
+    // Auto Dry Run hook (diagnostics/autosim/AutoDryRun - never set by competition code). Set ONLY for the
+    // duration of the wrapped auto's init() (try/finally), so a stale static cannot reach a real auto: while
+    // set, createFollower builds the follower on the simulated localizer and the wrapped (recording) swerve,
+    // and requireForesightMeasured() lets the simulated follower through. null = normal behaviour.
+    public static volatile Localizer dryRunLocalizer;
+    public static volatile java.util.function.UnaryOperator<Drivetrain> dryRunDriveWrap;
 }

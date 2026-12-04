@@ -12,7 +12,7 @@ contradicts the code, the code wins — fix this file in the same commit.**
 |---|---|
 | FTC SDK | `org.firstinspires.ftc:*` **12.0.0** (BIOBUZZ 2026–27), set in `build.dependencies.gradle` — the only pin that ships (Pedro's is `compileOnly`). (The old ≥ 11.2 floor was Sloth's; Sloth is gone.) `FtcRobotController/` samples match upstream v12.0. Bumped 2026-09-27 without upstream's Gradle 9.1 / AGP 8.13.2 move. Driver Station app should match (12.0) |
 | AGP | `com.android.tools.build:gradle:8.7.0`, `org.gradle.jvmargs=-Xmx2048M` |
-| Path lib | **Pedro Pathing 3.0.0** — `com.pedropathing:revhub:3.0.0` (vendored fork, see `third_party/PedroPathing/RUCKUS_PATCHES.md`) + `com.pedropathing:telemetry:1.0.0` (local module). AutoTune `com.pedropathing:tuning:1.0.0` and with it Sloth were **removed 2026-11-01** (kept on branch `autotune-sloth`). Branches cut before `pedro-3.0.0-migration` are on **2.1.2**, and every measurement in §5–§7 was taken on 2.1.2 |
+| Path lib | **Pedro Pathing 3.0.0** — `com.pedropathing:revhub:3.0.0` (vendored fork, see `third_party/PedroPathing/RUCKUS_PATCHES.md`) + `com.pedropathing:telemetry:1.0.0` (local module). AutoTune `com.pedropathing:tuning:1.0.0` and with it Sloth were **removed 2026-11-01** (no `autotune-sloth` branch exists - the code is in history at `cf5dcee9^`, `procedures/ForesightTuner.java`). Branches cut before `pedro-3.0.0-migration` are on **2.1.2**, and every measurement in §5–§7 was taken on 2.1.2 |
 | Pedro source | vendored — `settings.gradle` does `includeBuild 'third_party/PedroPathing'`; `settings.gradle` seeds `third_party/PedroPathing/local.properties` from the root one (gitignored, else "SDK location not found") |
 | Other deps | `com.acmerobotics.dashboard:dashboard:0.5.1` + `com.bylazar:fullpanels:1.0.12` (Panels, http://192.168.43.1:8001). **Live config is broken under Sloth (2026-10-31):** Panels `@Configurable` edits never reach the running OpMode's static field (Panels held 1, `servoTest` logged `position=0.0` for the whole run), same as FTC Dashboard 0.5.1. Slothboard crash-looped the hub on boot (BindException), and Panels 1.0.19 crashed the app on every OpMode start (stale OnBot Java `PoseReceiver` on the hub). Control check: a clean SDK v12.0 + Dashboard 0.5.1 with no Sloth DID deliver edits. So Dashboard was removed, `@Config` became `@Configurable`, and edits did not work until Sloth went. **Sloth removed 2026-11-01** and FTC Dashboard 0.5.1 brought back alongside Panels: every config class carries both `@Config` and `@Configurable`, Dashboard at http://192.168.43.1:8080/dash. Dashboard edits verified reaching `servoTest` 2026-11-01 (operator confirmed). Diagnostics take values from a hub file instead (`servoTest`). `robot.py estop` / `ftcdash.py` target Dashboard and work again |
 | Modules | `:FtcRobotController`, `:TeamCode`, `:PedroVisualizer` (`tools/pedro-visualizer`), `:PollenCameraTester` (`tools/pollen-camera-tester`) |
@@ -44,7 +44,9 @@ to pass the gates in rules 5, 6 and 8.
   been ruled out as a loop-time cost. Since 2026-10-10 `SwerveBringUp` pays it
   every loop in FOLLOW and in DRIVE with heading hold off too (the fence needs a
   fresh pose; FINDINGS.md), so those modes' loop rates are not comparable with
-  earlier traces.
+  earlier traces. **A full `localizer.update()` (Pinpoint bulk read, then on I2C bus 0 - now bus 1 since 2026-11-30 - at the default 100 kHz)
+  measured 5.7–6.4 ms per loop in the blue auto (2026-11-24, `Follower.lastUpdateNs`)** - the 1.81 ms
+  was not that read.
 - Servo rail current is readable via `LynxGetADCCommand` on the
   `SERVO_CURRENT` channel — but it is a **rail total for all four servos** and
   is sampled on the **5 Hz** idle path, far too slow to catch a 0.37 s rise.
@@ -69,26 +71,36 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   │                                    (what robot.py constants splices), then follower / localizer / drivetrain + provenance
 │   ├── HeadingHold.java                UNUSED - no OpMode references it (2.x setTeleOpDrive era)
 │   ├── PositionalPod.java               shelved positional pod; only diagnostics/swerve uses it
-│   (Tuning.java + procedures/ = Pedro 3 AutoTune, REMOVED 2026-11-01 with Sloth; branch autotune-sloth)
+│   (Tuning.java + procedures/ = Pedro 3 AutoTune, REMOVED 2026-11-01 with Sloth; in history at cf5dcee9^, no branch)
 ├── tele/TeleOp.java                      COMPETITION drive OpMode: follower.manual() from the sticks, robot-centric,
 │                                         TRANSLATION_PRIORITY 0.75 (vendored Swerve; manual only, unmeasured on the robot)
 │                                         telemetry throttled (TELEMETRY_INTERVAL_MS) and shows loop Hz = 1/mean(dt), dt mean/p90;
 │                                         flywheel velocity + turret servo writes deduped, color read throttled - all through
-│                                         modules/Cache, switches in SystemConstants.Cache
-├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos; all build the robot with Constants.createFollower
-│   ├── modules/AutoMechanisms.java      auto-side mechanisms (builds systems/Shooter, so SystemConstants reaches auto)
-│   ├── legacy/{shortAutoRed,redOption2,ExampleSwerveAuto}.java
-│   └── visualizerAutos/*.pp             visualizer sources the auto .java files are exported from
+│                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-12-02; class javadoc removed 2026-12-02, see init_loop telemetry):
+│                                         D1 LT intake / LB reverse / RT shoot (gate opens once the flywheel is at the regression target, 2026-12-03) / RB scoopula / Y (SCUF right paddle) or SHARE relocalize,
+│                                         D1 or D2 alliance at init (X blue, B red), aim offsets + SHOOTER LOCK (turret forward,
+│                                         heading auto-aims, no zone); in-zone auto-shoot REMOVED 2026-12-03 (Shooter autoFires only on an auto's Shoot event); FIELD_CENTRIC on 2026-12-03
+├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
+│   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos
+│   ├── modules/FlowerWiggle.java        back-and-forth at each FLOWER, scoopula down (hand-wired steps 4 + 12 in both autos, 2026-12-02)
+│   ├── legacy/{shortAutoRed,redOption2,ExampleSwerveAuto}.java   older autos
+│   └── visualizerAutos/*.pp             visualizer sources: Red/BlueSoloAuto.pp (rebuilt from the Java 2026-11-15, export reproduces
+│                                        the autos token-for-token; BLUE is NOT a pure mirror). A re-export drops the hand-wiring
+│                                        (AutoMechanisms, AutoConstants durations, eventDone hook): transplant statics + buildPaths only
 ├── modules/                             compute only, no hardware: predictiveAiming, shootingRegression, zoneCheck
-├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula
-├── helpers/                             HivePosition, Alliance, PoseStorage (autos clear at init + save in stop(), TeleOp init take()s it once)
+├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03)
+├── helpers/                             HivePosition, Alliance, PoseStorage (autos clear at init + save in stop(), TeleOp init take()s it once),
+│                                        AimOffsets (driver 2's coach-perspective aim shift + flywheel offset; host check AimOffsetsCheck.java)
 ├── field/biobuzz_field.json             BIOBUZZ obstacles - ONE source: the visualizer imports it, the bring-up field fence loads it
-├── fieldview/                           http://192.168.43.1:8080/field - live field, robot, predicted pose, zone (TeleOp publishes at 20 Hz)
+├── fieldview/                           http://192.168.43.1:8080/field - live field, robot, predicted pose, zone (TeleOp publishes at 20 Hz);
+│                                        Camera tab = CameraFeed JPEG of the webcam after PollenDetectionPipeline (/field/camera.jpg)
 ├── diagnostics/                         PreMatchSystemCheck (drive response, then every mechanism), motorbreakin
 ├── diagnostics/tests/                   blobDetectionTest, colorTunerTest, rangeTest, spinUpTest
+├── diagnostics/autosim/                 DIAGNOSTIC ONLY - Auto Dry Run RED/BLUE: the real auto on blocks, SimLocalizer pose (follower's
+│                                        own powers through the swerve mixer's limits), /field + logcat AutoDryRun. Path timing is sim-only
 ├── diagnostics/tuning/                  DIAGNOSTIC ONLY — "Mechanism Tuner" OpMode + /tune dashboard: flywheel PIDF
 │                                         (step / kick / shot recovery / ff sweep, step-trial overlay), shooter gate
-│                                         sequence + idle fraction, turrets (+offsets), gate, scoopula, intake color + brake, intake motor direction, intake break-in, shooting-zone map editor;
+│                                         sequence + idle fraction, turrets (+offsets), gate, scoopula (CR: nudge, time each move with Arrived, test, holds), intake color + brake, intake motor direction, intake break-in, shooting-zone map editor (shows the robot's live cell);
 │                                         app-level operator banners (/tune/notify, notify.js - also on /swerve)
 ├── diagnostics/swerve/                  DIAGNOSTIC ONLY — never ships
 │   ├── SwerveBringUp.java               (~193 KB) bring-up OpMode + HTTP server
@@ -96,15 +108,23 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   ├── PodCal.java  PodRecorder.java  PodAutoTuner.java
 │   ├── SwerveBench.java  SwerveExport.java  SwerveWebApp.java
 │   ├── FenceGeometry.java               pure-Java keep-out geometry (host check: tools/swervetune/FenceGeometryCheck.java)
+│   ├── ForesightBoxTuner.java           Pedro 3 Foresight Tuner stages (from cf5dcee9^) in FORESIGHT mode, room-planned inside
+│   │                                    the fence; host: tools/swervetune/foresightbox.py; host check ForesightBoxTunerCheck.java
 │   ├── SwerveDirectTeleOp.java  RawMotorTest.java  DashboardDriveTeleOp.java
 │   ├── TeleLoopProbe.java  SwerveConfigWriter.java
+│   ├── TeleDriveProbe.java              "TeleOp Drive Probe": extends tele/TeleOp, sticks from the laptop (driveSticks() hook),
+│   │                                    mechanisms OFF, stop area (arm hx hy), live A/B setters + reset, TeleLoopProbe recorder.
+│   │                                    THE drivetrain acceptance path since 2026-11-17 (host: tools/swervetune/teleprobe.py)
 │   └── README.md
-├── pipelines/                           PollenDetectionPipeline; tools/ = blobDetection, colorTuner, getMedian
+├── pipelines/                           PollenDetectionPipeline (restored from 369cf64c^ 2026-11-23), PollenCamera (TeleOp opens the
+│                                        webcam - "Webcam 1" or the first attached - when SystemConstants.Camera.ENABLED);
+│                                        tools/ = blobDetection, colorTuner, getMedian
 └── wiring/swervewiring.png
 tools/swervetune/                        HOST-SIDE Python harness
 ├── swervebench.py    Bench client + scorer → trials.jsonl
 ├── drivecapture.py   chunked pod capture while a human drives → runs/
 ├── looprate_ab.py    randomized interleaved A/B driver
+├── teleprobe.py      scripted-stick tests through TeleOp's drive code (TeleDriveProbe): line/strafe/reverse/flick/circle/spin/arc A/B
 ├── robot.py          front door for a Claude session: check/state/cmd/drive/stop/constants/foresight (ROBOT_CONTROL.md)
 ├── pedrocheck.py     VALIDATION through the real Pedro follower: suite / .pp path / report (TUNING_TASK.md)
 └── ftcdash.py        FTC Dashboard WebSocket client (robot.py estop uses its STOP)
@@ -253,17 +273,24 @@ famous "33 → 100 Hz" was really ~18 → 50 Hz.
 ## 5. Current tuning state
 
 ```java
-// pedroPathing/Constants.java (was SwerveDrivetrainConstants until 2026-10-01) — shipped. VERIFIED 2026-08-16.
+// pedroPathing/Constants.java — shipped. Pods REBUILT 2026-11-14 (~530 deg/s, was 214);
+// values below accepted 2026-11-15 on pedrocheck + podstep (FINDINGS "candidate F").
 // The PER-POD arrays are what buildPod() reads; turnKP/turnKS are legacy
 // scalars kept only for the dashboard's divergence guard.
 turnKPPerPod = {0.380, 0.380, 0.380, 0.380};   // NOT 0.320 — that is the scalar
-turnKDPerPod = {0.022, 0.022, 0.022, 0.022};
-turnKSPerPod = {0.022, 0.022, 0.022, 0.022};   // NOT 0.035 — same story
-turnKSBandDegPerPod = {2.0, 2.0, 2.0, 2.0};  turnKI = 0.0;  turnKF = 0.0;
+turnKDPerPod = {0.015, 0.015, 0.015, 0.015};   // was 0.022 on the old pods
+turnKSPerPod = {0.080, 0.080, 0.080, 0.080};   // was 0.022; NOT the 0.035 scalar
+turnKSBandDegPerPod = {6.0, 6.0, 6.0, 6.0};  turnKI = 0.0;  turnKF = 0.0;   // band was 2.0
 cache = 0.01;  motorCaching = 0.05;
-pod.setPulsedApproach(true, 6.0°, 0.6°, 0.035, 20 ms, 20°/s, 0.10 s);
-CoaxialPod.TURN_GAIN_SCHEDULING = true;        // floor 0.24, ramps on drive power
-Swerve.epsilonTaper = true;  Swerve.demandSlewDegPerSec = 214;   // vendored, 2026-08-16
+pod.setPulsedApproach(true, 3.5°, 3.0°, 0.045, 20 ms, 20°/s, 0.10 s);   // was 6.0°, 0.6°, 0.035
+CoaxialPod.TURN_GAIN_SCHEDULING = true;        // floor 0.30 (was 0.24), ramps on drive power
+CoaxialPod demand-rate feed-forward kV 0.045 power/(rad/s), tau 0.015 s, only below 240 deg/s   // vendored patch
+Swerve.epsilonTaper = true;  Swerve.demandSlewDegPerSec = 300;   // was 214, sized for the OLD 214 deg/s pods
+// ^ these three: Constants.turnScheduleFloor / turnDemandRate* / demandSlewDegPerSec, applied by createSwerve
+//   (applySteeringStatics) - 2026-11-15 TeleOp steering, FINDINGS. The old "0.24 vs 0.50 n.s." was not a
+//   driving test: on a stick circle 0.24 stalls a rolling pod into a staircase (~25 wheel reversals/lap).
+// Calibration 2026-11-14: podZeroDeg trimmed -3.9 deg (crab +0.6 deg); Pinpoint X/Y cables swapped,
+// pinpointXPodReversed false, offsets -2.84 / -5.988 (scale = tape).
 ```
 
 - **Do not tune `kF`.** `CoaxialPod` feeds the PIDF a *sign*, not an error, so
@@ -395,20 +422,26 @@ driving *through the dashboard* (`DriveTeleOp` does not run the publish path).
    comment get amended in the same commit that finds the error.
 4. **One change, one test.** Do not batch fixes and test once.
 5. **You deploy and start OpModes yourself. Motion keeps its gate.**
-   (Changed 2026-11-10: the operator used to install and start every build.)
-   A deploy is build green → commit → install → relaunch → init + START the
-   OpMode, all through the §10 commands. No OPS REQUEST is needed. It restarts the
-   app, which kills the OpMode and the HTTP server, so batch code changes so
-   one deploy carries many experiments. Set `on_robot_build` after each deploy.
+   (Changed 2026-11-10/11-15: the operator used to install and start every
+   build.) A deploy is build green → commit → `ftcdash.py stop` (saves the box
+   witness) → install → relaunch → init + START the OpMode → re-check `/state`
+   (live, the build's values, the box per rule 6) before resuming, all through
+   the §10 commands. No OPS REQUEST is needed. It restarts the app, which kills
+   the OpMode and the HTTP server, so batch code changes so one deploy carries
+   many experiments. Set `on_robot_build` after each deploy.
    **The motion gate does not move.** Starting an OpMode that idles until
    commanded (`Swerve Bring-Up`, `Mechanism Tuner`) is yours to do. **Never
    start** an OpMode that moves on START (every auto, Pedro tuners,
-   `PreMatchSystemCheck`) until the operator has replied "clear" to a banner
-   naming that OpMode, in this session. Autos have no fence. The operator
-   still does everything physical (power, batteries, blocks, pieces, box
+   `PreMatchSystemCheck`, anything that drives without a command) until the
+   operator has replied "clear" to a banner naming that OpMode, in this
+   session - robot placed (floor or blocks), area clear, STOP in reach (rule 8).
+   Autos have no fence. The operator still does everything physical (placing or
+   moving the robot, power, batteries, wiring, blocks, pieces, fence tape, box
    corners, turret wire limits), and the Driver Station STOP is still the real
-   e-stop. If an install or launch fails twice, stop and ask. Do not reach for
-   `/swerve/restart` or the hardware-config endpoints.
+   e-stop. Batch those asks in one OPS REQUEST and work an offline thread while
+   you wait. If adb or the dashboard cannot reach the hub, or an install or
+   launch fails twice, stop and ask - the operator installs and starts it. Do
+   not reach for `/swerve/restart` or the hardware-config endpoints.
 6. **A reflash or a pose reset clears the safe-area box.** Any ops request that
    includes either must also re-mark corners A and B, and you must confirm the
    box is armed via `/state` before commanding motion.
@@ -431,8 +464,10 @@ driving *through the dashboard* (`DriveTeleOp` does not run the publish path).
     (`Andres Alonso <108694498+AXAStudio@users.noreply.github.com>`). The
     61 Claude trailers that existed were stripped from history 2026-08-19.
 
-**Rules 1, 2, 3, 6, 8 and 11, and the motion gate in rule 5, are not
-overridable by any task prompt, any survey default, or any schedule pressure.**
+**Rules 1, 2, 3, 6, 8 and 11, and rule 5's motion gate and safety conditions
+(build green before any install, the operator's "clear" before an OpMode that
+moves on START, physical actions stay the operator's), are not overridable by
+any task prompt, any survey default, or any schedule pressure.**
 They are the evidence and safety floor. Rules 7, 9 and 10 describe *how* to
 raise something with the operator — batched rather than one at a time — and
 none of them authorize commanding the robot without the confirmations in 5, 6

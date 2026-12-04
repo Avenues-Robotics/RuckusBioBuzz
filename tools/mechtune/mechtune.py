@@ -388,6 +388,28 @@ def run_shot(wheel: str, target: float, i: int, n: int, timeout: float) -> dict 
     return None
 
 
+def recorded_shot(wheel: str, target: float, i: int, n: int, timeout: float,
+                  rec_label: str | None) -> dict | None:
+    """run_shot, optionally wrapped in its own flight-recorder trace (FlyRecorder holds ~60 s and
+    never wraps, so one trace per shot). Recording starts once the wheel holds the band and stops
+    0.6 s after the shot event; the trace lands in runs/<rec_label>.csv. Diagnostic only."""
+    if not rec_label:
+        return run_shot(wheel, target, i, n, timeout)
+    s = state()
+    if wheel_of(s, wheel)["target"] != target or wheel_of(s, wheel)["mode"] != "VEL":
+        send("fly", wheel=wheel, vel=target)
+    wait_armed(wheel, 15.0)
+    send("recStart", label=rec_label)
+    try:
+        e = run_shot(wheel, target, i, n, timeout)
+        time.sleep(0.6)
+    finally:
+        send("recStop")
+    time.sleep(0.2)
+    cmd_pull(argparse.Namespace(label=rec_label), quiet=True)
+    return e
+
+
 def set_pidf(wheel: str, coeffs: list[float]) -> None:
     p, i, d, f = coeffs
     send("pidf", wheel=wheel, p=p, i=i, d=d, f=f)
@@ -587,7 +609,8 @@ def cmd_shots(args) -> int:
     need_clear(args)
     evs = []
     for k in range(args.n):
-        e = run_shot(args.wheel, args.target, k + 1, args.n, args.timeout)
+        lab = f"{args.rec_each}_s{k + 1}" if getattr(args, "rec_each", None) else None
+        e = recorded_shot(args.wheel, args.target, k + 1, args.n, args.timeout, lab)
         if e is None:
             print(f"shot {k + 1}/{args.n}: not detected")
             continue
@@ -645,8 +668,10 @@ def cmd_ab(args) -> int:
                 if args.test == "kick":
                     r = run_kick(args.wheel, args.target, args.ms)
                 elif args.test == "shots":
-                    r = run_shot(args.wheel, args.target, block * 2 + order.index(arm) + 1,
-                                 args.n * 2, args.timeout)
+                    lab = (f"{args.rec_each}_{arm}_b{block + 1}"
+                           if getattr(args, "rec_each", None) else None)
+                    r = recorded_shot(args.wheel, args.target, block * 2 + order.index(arm) + 1,
+                                      args.n * 2, args.timeout, lab)
                     if r is None:
                         print(f"  block {block + 1} {arm}: shot not detected (operator/detector), dropped")
                         continue
@@ -838,6 +863,143 @@ def cmd_rapidfire(args) -> int:
     print(f"dipPct     {describe([e['dipPct'] for e in evs])}")
     print(f"overPct    {describe([e['overPct'] for e in evs if e['overPct'] is not None])}")
     print("Shots closer together than ~0.4 s (300 ms re-arm + recovery) are not scored separately.")
+    return EXIT_OK
+
+
+def burst_metrics(path: str, frac: float, wheel: str = "pollen") -> dict:
+    """Scores a burst trace (runs/LABEL.csv): every dip below (1 - frac) * target is one contact.
+    Per dip: velocity just before it (the speed that ball left at, as a proxy), depth, time back in band
+    (None if the next ball arrived first), gap to the previous dip. Plus the whole burst."""
+    with open(path, encoding="utf-8") as fh:
+        rows = [ln.split(",") for ln in fh if ln and not ln.startswith(("#", "t,"))]
+    t = [float(r[0]) for r in rows]
+    ti, vi = (2, 3) if wheel == "pollen" else (4, 5)   # FlyRecorder: t,dtMs,pTgt,pVel,nTgt,nVel,...,volts,..,event
+    v = [float(r[vi]) for r in rows]
+    tgt = [float(r[ti]) for r in rows]
+    volts = [float(r[8]) for r in rows if r[8]]
+    open_t = next((t[i] for i, r in enumerate(rows) if r[11].strip() == "5"), None)
+    dips, i = [], 0
+    while i < len(t):
+        T = tgt[i]
+        if T > 0 and v[i] < T * (1 - frac):
+            j0 = i
+            pre = max(v[max(0, j0 - 8):j0] or [v[j0]])
+            k, vmin = i, v[i]
+            while k < len(t) and v[k] < T * (1 - frac):
+                vmin = min(vmin, v[k]); k += 1
+            dips.append({"t": t[j0], "pre": pre, "min": vmin, "dropPct": 100 * (T - vmin) / T,
+                         "preErrPct": 100 * (pre - T) / T,
+                         "backMs": (t[k] - t[j0]) * 1000 if k < len(t) else None})
+            i = k
+        else:
+            i += 1
+    for a, b in zip(dips, dips[1:]):
+        b["gapMs"] = (b["t"] - a["t"]) * 1000
+    out = {"dips": dips, "n": len(dips), "target": tgt[0] if tgt else None,
+           "voltsMin": min(volts) if volts else None, "voltsMax": max(volts) if volts else None}
+    if dips:
+        out["burstMs"] = ((dips[-1]["t"] + (dips[-1]["backMs"] or 0) / 1000) - dips[0]["t"]) * 1000
+        out["worstDropPct"] = max(d["dropPct"] for d in dips)
+        out["preSpreadPct"] = max(d["preErrPct"] for d in dips) - min(d["preErrPct"] for d in dips)
+        if open_t is not None:
+            out["firstContactMs"] = (dips[0]["t"] - open_t) * 1000
+    return out
+
+
+def cmd_burst(args) -> int:
+    """Rapid fire the way TeleOp's right trigger does it: wheel at --target, recorder on, gate open,
+    intake feeding; the operator drops the pieces in; Done ends it. The trace is pulled and scored."""
+    need_clear(args)
+    s = state()
+    gate = next((x for x in s.get("servos", []) if x["name"] == "gate"), None)
+    marks = (gate or {}).get("marks") or {}
+    g_open, g_close = marks.get("open"), marks.get("close")
+    if g_open is None or g_close is None:   # the tuner starts unmarked; fall back to the shipped values
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "TeamCode", "src", "main",
+                                "java", "org", "firstinspires", "ftc", "teamcode", "SystemConstants.java"),
+                   encoding="utf-8").read()
+        blk = src[src.index("class Gate"):]
+        g_open = float(re.search(r"openPos\s*=\s*([0-9.]+)", blk).group(1))
+        g_close = float(re.search(r"closePos\s*=\s*([0-9.]+)", blk).group(1))
+        if g_open == g_close:
+            raise RobotError("gate open == close in SystemConstants: calibrate the gate first")
+        print(f"gate: shipped SystemConstants.Gate open {g_open} / close {g_close}")
+    if args.pidf:
+        set_pidf(args.wheel, [float(x) for x in args.pidf.split()])
+    pidf = wheel_of(state(), args.wheel)["pidf"]
+    label = args.label or time.strftime(f"burst-{args.wheel}-%H%M%S")
+    send("servoPos", name="gate", pos=g_close)
+    send("intake", mode="OFF")
+    send("fly", wheel=args.wheel, vel=args.target)
+    wait_armed(args.wheel, 15.0)
+    piece = "POLLEN" if args.wheel == "pollen" else "NECTAR"
+    # Nothing feeds until the operator says GO (2026-11-15: opening at once fired a staged piece).
+    go = post_note(f"BURST READY: wheel at {int(args.target)}, gate CLOSED, intake OFF. Load {args.balls} {piece} "
+                   f"where the intake will take them, hands clear, then press Done = GO (gate opens, intake runs).",
+                   "action", "ack")
+    print(f"[asked operator #{go}] waiting for GO", flush=True)
+    end = time.time() + args.ready_timeout
+    while True:
+        notes = json.loads(_get("/notes", {"since": go - 1}))["notes"]
+        note = next((x for x in notes if x["id"] == go), None)
+        if note and note["resolved"]:
+            if note["resolution"] not in ("done",):
+                send("flyOff", wheel=args.wheel)
+                raise RobotError(f"operator answered {note['resolution']} - burst cancelled, wheel off")
+            break
+        if time.time() > end:
+            _get("/ack", {"id": go, "resolution": "timed out"}, retries=1)
+            send("flyOff", wheel=args.wheel)
+            raise RobotError("no GO within --ready-timeout - burst cancelled, wheel off")
+        if wheel_of(gstate(), args.wheel)["mode"] != "VEL":
+            raise RobotError("wheel left VEL mode while waiting for GO")
+        time.sleep(0.15)
+    send("recStart", label=label)
+    time.sleep(0.3)
+    nid = None
+    try:
+        send("servoPos", name="gate", pos=g_open)
+        send("intake", mode="IN")
+        nid = post_note(f"BURST: gate OPEN, intake RUNNING, wheel at {int(args.target)}. Feed the {args.balls} "
+                        f"{piece}; press Done when the last one is out (gate closes, intake stops).",
+                        "action", "ack")
+        print(f"[asked operator #{nid}] burst of {args.balls} at {args.target:.0f}, pidf {pidf}", flush=True)
+        end = time.time() + args.timeout
+        while time.time() < end:
+            st = gstate()
+            notes = json.loads(_get("/notes", {"since": nid - 1}))["notes"]
+            note = next((x for x in notes if x["id"] == nid), None)
+            if note and note["resolved"]:
+                break
+            if wheel_of(st, args.wheel)["mode"] != "VEL":
+                print("wheel left VEL mode: " + st["message"]); break
+            if st["rec"].get("size", 0) >= st["rec"].get("capacity", 6000):
+                print("recorder full"); break
+            time.sleep(0.15)
+    finally:
+        send("servoPos", name="gate", pos=g_close)
+        send("intake", mode="OFF")
+        time.sleep(0.8)
+        send("recStop")
+        if not args.keep_spinning:
+            send("flyOff", wheel=args.wheel)
+        if nid is not None:
+            _get("/ack", {"id": nid, "resolution": "cleared"}, retries=1)
+    time.sleep(0.2)
+    cmd_pull(argparse.Namespace(label=label), quiet=True)
+    m = burst_metrics(os.path.join(RUNS, f"{label}.csv"), state().get("atSpeedFrac", 0.05), args.wheel)
+    print(f"{label}: {m['n']} contacts at target {m['target']:.0f}, pidf {pidf}, "
+          f"{m['voltsMin']:.2f}-{m['voltsMax']:.2f} V")
+    for k, d in enumerate(m["dips"], 1):
+        print(f"  ball {k}: speed before {d['pre']:.0f} ({d['preErrPct']:+.1f}%)  drop {d['dropPct']:.1f}%  "
+              f"back in band {('%.0f ms' % d['backMs']) if d['backMs'] is not None else 'never'}"
+              + (f"  gap {d['gapMs']:.0f} ms" if 'gapMs' in d else ""))
+    if m["n"]:
+        print(f"  burst {m['burstMs']:.0f} ms first contact -> back in band; worst drop {m['worstDropPct']:.1f}%; "
+              f"speed-before spread {m['preSpreadPct']:.1f}% of target")
+    log_trial("burst", {"wheel": args.wheel, "label": label, "pidf": pidf, "target": args.target,
+                        "balls": args.balls, **{k: v for k, v in m.items() if k != "dips"},
+                        "dips": [{k: (round(v, 1) if isinstance(v, float) else v) for k, v in d.items()} for d in m["dips"]]})
     return EXIT_OK
 
 
@@ -1081,7 +1243,9 @@ def main(argv: list[str]) -> int:
     p.add_argument("--ms", type=float, default=120); p.add_argument("--n", type=int, default=10); clear(p); p.set_defaults(fn=cmd_kick)
     p = sub.add_parser("shots"); wheel(p); p.add_argument("--target", type=float, required=True)
     p.add_argument("--n", type=int, default=5); p.add_argument("--timeout", type=float, default=120)
-    p.add_argument("--keep-spinning", action="store_true"); clear(p); p.set_defaults(fn=cmd_shots)
+    p.add_argument("--keep-spinning", action="store_true")
+    p.add_argument("--rec-each", default=None, help="record each shot to runs/PREFIX_sN.csv")
+    clear(p); p.set_defaults(fn=cmd_shots)
     # Starts at 0.5: the pollen wheel did not break away at 0.2 (2026-11-12) and the guard stops a stall.
     p = sub.add_parser("ff"); wheel(p); p.add_argument("--powers", default="0.5,0.6,0.7,0.8,0.9,1.0")
     p.add_argument("--hold", type=float, default=2.0); clear(p); p.set_defaults(fn=cmd_ff)
@@ -1090,7 +1254,9 @@ def main(argv: list[str]) -> int:
     p.add_argument("--metric", default=None, help="kick/shots: recoverMs (default) or dipPct; step: settleS (default), firstInBandS, ...")
     p.add_argument("--target", type=float, required=True); p.add_argument("--ms", type=float, default=120)
     p.add_argument("--n", type=int, default=10); p.add_argument("--timeout", type=float, default=120)
-    p.add_argument("--seed", type=int, default=None); steppy(p); clear(p); p.set_defaults(fn=cmd_ab)
+    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--rec-each", default=None, help="shots: record each shot to runs/PREFIX_<arm>_b<block>.csv")
+    steppy(p); clear(p); p.set_defaults(fn=cmd_ab)
     p = sub.add_parser("dircheck"); wheel(p); p.add_argument("--power", type=float, default=0.5)
     p.add_argument("--sec", type=float, default=1.5); p.add_argument("--ask", action="store_true")
     clear(p); p.set_defaults(fn=cmd_dircheck)
@@ -1098,6 +1264,11 @@ def main(argv: list[str]) -> int:
     p.add_argument("--target", type=float, required=True); p.add_argument("--sec", type=float, default=4.0)
     p.add_argument("--n", type=int, default=6); p.add_argument("--seed", type=int, default=None)
     clear(p); p.set_defaults(fn=cmd_hold)
+    p = sub.add_parser("burst"); wheel(p); p.add_argument("--target", type=float, required=True)
+    p.add_argument("--balls", type=int, default=4); p.add_argument("--pidf", default=None, help='"P I D F" to set first')
+    p.add_argument("--timeout", type=float, default=30); p.add_argument("--label", default=None)
+    p.add_argument("--ready-timeout", type=float, default=300)
+    p.add_argument("--keep-spinning", action="store_true"); clear(p); p.set_defaults(fn=cmd_burst)
     p = sub.add_parser("rapidfire"); wheel(p); p.add_argument("--target", type=float, required=True)
     clear(p); p.set_defaults(fn=cmd_rapidfire)
     p = sub.add_parser("autotune"); wheel(p); p.add_argument("--target", type=float, required=True)

@@ -135,6 +135,32 @@ public class CoaxialPod implements SwervePod {
         if (!Double.isNaN(errGateRad)) SCHED_ERR_GATE_RAD = Math.abs(errGateRad);
     }
 
+    /**
+     * RUCKUS PATCH (2026-11-16): high-speed leg of the floor. Between {@code SCHED_HIGH_START} and
+     * {@code SCHED_HIGH_FULL} of drive power the floor ramps from {@code SCHED_FLOOR} up to {@code SCHED_FLOOR_HIGH}.
+     * Off (floor constant) while SCHED_FLOOR_HIGH is not positive - upstream-equivalent to the single floor.
+     *
+     * <p>Why: at 0.8 drive (competition field, open loop, lanerun.py) a floor of 0.30 left a pod 15-19 deg off
+     * target commanding 0.02-0.05 power - inside the CR servo's own deadband - so the four wheels parked
+     * non-parallel and the robot yawed 25-45 deg per 0.9 s run. Floor 0.60 halved the steady offset (2.9 vs 5.2
+     * deg, n=8 runs/arm) at no significant oscillation cost; but on the slow stick circle (0.25 drive) 0.60
+     * doubled the wiggle (23 vs 10 reversals/lap). Hence a floor that depends on drive power.
+     */
+    private static double SCHED_FLOOR_HIGH = -1.0;
+    private static double SCHED_HIGH_START = 0.35;
+    private static double SCHED_HIGH_FULL = 0.70;
+
+    /** RUCKUS PATCH: high-speed floor leg. NaN leaves a value alone; floorHigh <= 0 turns the leg off. */
+    public static void setScheduleHighSpeed(double floorHigh, double startDrive, double fullDrive) {
+        if (!Double.isNaN(floorHigh)) SCHED_FLOOR_HIGH = floorHigh <= 0 ? -1.0 : Utils.clamp(floorHigh, 0.05, 1.0);
+        if (!Double.isNaN(startDrive)) SCHED_HIGH_START = Math.abs(startDrive);
+        if (!Double.isNaN(fullDrive)) SCHED_HIGH_FULL = Math.max(SCHED_HIGH_START + 0.01, Math.abs(fullDrive));
+    }
+
+    public static double[] getScheduleHighSpeed() {
+        return new double[] {SCHED_FLOOR_HIGH, SCHED_HIGH_START, SCHED_HIGH_FULL};
+    }
+
     /** RUCKUS PATCH: drive power at which the schedule reaches the floor. Runtime-tunable. */
     public static void setScheduleRamp(double rampDrive) {
         if (!Double.isNaN(rampDrive)) SCHED_RAMP_DRIVE = Math.max(0.05, Math.abs(rampDrive));
@@ -165,6 +191,49 @@ public class CoaxialPod implements SwervePod {
      * this error the gains are simply the gains.
      */
     private static double SCHED_ERR_GATE_RAD = Math.toRadians(20);
+
+    /**
+     * RUCKUS PATCH (2026-11-15): demand-rate feed-forward, robot-wide, default OFF (kV 0 = upstream behaviour).
+     *
+     * <p>The turn loop only produces output from error, so a pod tracking a TURNING demand (a stick sweep, an
+     * arc, every slew-limited direction change) has to trail it by whatever error makes the push the sweep
+     * needs: measured on the 2x2 stick circle (circle.py, 110 deg/s, 0.25 drive, heading hold off) as 10-15
+     * deg of mean error, 46-127 ms of lag, and a 3 Hz staircase/limit cycle as the schedule and the deadband
+     * fight over it. This adds kV x (rate of the demand) - the push the sweep needs, up front - so feedback
+     * only corrects what is left. The rate is taken from the UNFLIPPED target (a flip turns the target 180 deg
+     * in one call but both frames rotate together), low-passed with time constant tau, and a single-call rate
+     * at or above demandRateMaxRadS counts as a step, not a sweep, and contributes nothing. Added after the gain
+     * schedule: a rolling pod still needs the full sweep push.
+     *
+     * <p>demandRateMaxRadS (2026-11-15): Swerve's demand slew limiter turns every stick FLICK into a ramp at
+     * exactly the slew rate. Fed forward, that ramp drives the pod at the slew rate into ~60 ms of dead time and
+     * it sails past the end (flick square: 27-41 deg overshoot vs 20 without). Setting this just under the slew
+     * rate leaves flicks to the feedback and keeps the feed-forward for real sweeps, which turn slower than the
+     * limiter. Default 900 deg/s: only X-lock entries and flip-skipped jumps are excluded.
+     */
+    private static double demandRateKv = 0.0;
+    private static double demandRateTauS = 0.05;
+    private static double demandRateMaxRadS = Math.toRadians(900);
+    private double prevDesiredRad = Double.NaN;
+    private long prevDesiredNano = 0;
+    private double demandRateRadS = 0;
+
+    /** RUCKUS PATCH: runtime tuning of the demand-rate feed-forward, robot-wide. NaN leaves a value alone. */
+    public static void setDemandRateFeedforward(double kvPowerPerRadS, double tauS) {
+        setDemandRateFeedforward(kvPowerPerRadS, tauS, Double.NaN);
+    }
+
+    /** As above, plus the rate at or above which a demand change counts as a step (rad/s). NaN leaves it. */
+    public static void setDemandRateFeedforward(double kvPowerPerRadS, double tauS, double maxRadS) {
+        if (!Double.isNaN(kvPowerPerRadS)) demandRateKv = Math.max(0.0, kvPowerPerRadS);
+        if (!Double.isNaN(tauS)) demandRateTauS = Math.max(0.0, tauS);
+        if (!Double.isNaN(maxRadS)) demandRateMaxRadS = Math.max(Math.toRadians(30), Math.abs(maxRadS));
+    }
+
+    /** {kV (power per rad/s), tau (s), max rate (rad/s)}. */
+    public static double[] getDemandRateFeedforward() {
+        return new double[] {demandRateKv, demandRateTauS, demandRateMaxRadS};
+    }
 
     /** RUCKUS PATCH: see {@link #setDerivativeOnMeasurement}. */
     private boolean derivativeOnMeasurement = false;
@@ -326,6 +395,7 @@ public class CoaxialPod implements SwervePod {
         // full-speed diagonals 2026-08-14. Inside a +/-10 degree band around the boundary the
         // previous flip state is kept; the worst cost is accepting a 100 degree rotation
         // instead of an 80 degree one, once.
+        double desiredUnflippedRad = desiredRad;   // RUCKUS PATCH: demand-rate feed-forward input
         boolean flip = decideFlip(Math.abs(errorRad));
         lastMoveFlipped = flip;
         if (flip) {
@@ -357,6 +427,24 @@ public class CoaxialPod implements SwervePod {
         previousActualRad = actualRad;
         previousMoveNano = nowNano;
 
+        // RUCKUS PATCH: demand rate for the feed-forward (see demandRateKv). Always tracked, so switching it
+        // on mid-run starts from a settled estimate.
+        if (!Double.isNaN(prevDesiredRad) && prevDesiredNano != 0) {
+            double dtD = (nowNano - prevDesiredNano) / 1.0e9;
+            if (dtD > 1e-6 && dtD < 0.1) {
+                double r = Angle.normalizeSigned(desiredUnflippedRad - prevDesiredRad) / dtD;
+                if (Math.abs(r) >= demandRateMaxRadS) {
+                    r = 0;
+                }
+                double alpha = demandRateTauS > 0 ? dtD / (demandRateTauS + dtD) : 1.0;
+                demandRateRadS += alpha * (r - demandRateRadS);
+            } else {
+                demandRateRadS = 0;
+            }
+        }
+        prevDesiredRad = desiredUnflippedRad;
+        prevDesiredNano = nowNano;
+
         Controller turnController = config.turnController.get();
         double raw;
         if (derivativeOnMeasurement) {
@@ -385,7 +473,18 @@ public class CoaxialPod implements SwervePod {
                     (Math.abs(lastMeasuredVelocityRad) - SCHED_VEL_START_RAD_S)
                             / (SCHED_VEL_FULL_RAD_S - SCHED_VEL_START_RAD_S), 0.0, 1.0);
             double a = Math.max(aDrive, aVel);
-            raw *= 1.0 - a * (1.0 - SCHED_FLOOR);
+            double floor = SCHED_FLOOR;
+            if (SCHED_FLOOR_HIGH > 0) {
+                double h = Utils.clamp((Math.abs(drivePower) - SCHED_HIGH_START)
+                        / (SCHED_HIGH_FULL - SCHED_HIGH_START), 0.0, 1.0);
+                floor += h * (SCHED_FLOOR_HIGH - SCHED_FLOOR);
+            }
+            raw *= 1.0 - a * (1.0 - floor);
+        }
+
+        // RUCKUS PATCH: demand-rate feed-forward, after the schedule (see demandRateKv). Off while released.
+        if (demandRateKv != 0.0 && !ignoreAngleChanges) {
+            raw += demandRateKv * demandRateRadS;
         }
 
         double turnPower = Utils.clamp(raw, -1.0, 1.0);

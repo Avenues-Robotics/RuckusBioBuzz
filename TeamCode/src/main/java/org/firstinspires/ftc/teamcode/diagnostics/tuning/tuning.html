@@ -62,6 +62,23 @@
   .zgrid td.on { background: #123122; border-color: var(--good); color: #7ee095; }
   .zgrid td.on.nectar { background: #10263f; border-color: var(--nectar); color: #9ccaff; }
   .zgrid td.ax { cursor: default; border: none; width: auto; padding: 0 4px; }
+  .zgrid td.robot { outline: 3px solid #f5c542; outline-offset: -3px; }
+  /* Zone map over the field drawing (/field/field.webp, the BIOBUZZ image FieldView serves): x from the red wall
+     to the right, y from the audience wall up - the frame ZoneCheck uses, red alliance. */
+  .zwrap { display: inline-grid; grid-template-columns: auto auto; gap: 2px 4px; align-items: stretch; }
+  .zfield { display: grid; width: min(440px, 86vw); aspect-ratio: 1; user-select: none;
+            background: #222 url('/field/field.webp') center / 100% 100% no-repeat; }
+  .zc { border: 1px solid rgba(255,255,255,0.18); cursor: pointer; display: flex; align-items: center;
+        justify-content: center; }
+  .zc.on { background: rgba(34,197,94,0.42); border-color: var(--good); }
+  .zc.on.nectar { background: rgba(59,130,246,0.45); border-color: var(--nectar); }
+  .zc.robot { outline: 3px solid #f5c542; outline-offset: -3px; }
+  .zc:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .zc .rarrow { display: inline-block; color: #f5c542; font-size: 18px; line-height: 1; text-shadow: 0 0 3px #000; }
+  .zaxis-y { display: flex; flex-direction: column-reverse; justify-content: space-between; font-size: 11px;
+             color: var(--muted); text-align: right; }
+  .zaxis-x { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .zgrid .rarrow { display: inline-block; color: #f5c542; font-size: 18px; line-height: 1; }
   .zgrid td:not(.ax):hover { outline: 2px solid var(--accent); outline-offset: -2px; }
   .bar { height: 10px; background: #0c1015; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
   .bar > div { height: 100%; background: var(--good); }
@@ -143,6 +160,7 @@
   <button data-tab="zone">Zone map</button>
   <button data-tab="reg">Regression</button>
   <button data-tab="swerve">Swerve</button>
+  <button data-tab="ds">Driver Station</button>
   <button data-tab="export">Export</button>
 </nav>
 <main>
@@ -409,10 +427,53 @@
     <div class="grid" id="turretCards"></div>
   </section>
   <section>
-    <h2>Gate and scoopula</h2>
-    <p class="hint" style="margin-top:0">Both are currently <b>0 / 0</b> in shipped code (<code>gate.openPos/closePos</code>,
-      <code>scoopula.scoopPos/unscoopPos</code>). Move the servo until it is where it belongs, then mark it.</p>
+    <h2>Gate</h2>
+    <p class="hint" style="margin-top:0">A positional servo (<code>gate.openPos/closePos</code>). Move it until it is
+      where it belongs, then mark it.</p>
     <div class="grid" id="servoCards"></div>
+  </section>
+  <section>
+    <h2>Scoopula (continuous-rotation servo, timed moves)</h2>
+    <p class="hint" style="margin-top:0">A continuous-rotation servo has no position, and this one has no sensor, so
+      <b>down</b> and <b>up</b> are timed: run at a power for so many ms, then hold with a small power
+      (<code>systems/Scoopula</code>, values in <code>SystemConstants.Scoopula</code>). The code only estimates where
+      it is, starting from UP at INIT. In order:
+      <b>1.</b> Nudge it until it is fully up, press <b>It is UP</b>.
+      <b>2.</b> Type a down power (start around 0.5; if “down” lifts it, flip the sign), Apply, press <b>Time DOWN</b>,
+      then <b>Arrived</b> the moment the wedge touches the tiles.
+      <b>3.</b> Same for up with the opposite sign: <b>Time UP</b>, <b>Arrived</b> when it is fully up.
+      <b>4.</b> Test with <b>Go down</b> / <b>Go up</b> (the shipped logic). The timed ms include your reaction time:
+      if it stalls against the end for a moment, take some ms off; if it stops short, add some.
+      <b>5.</b> Holds: if it sags out of UP, set a small up hold (same sign as the up power, try 0.05–0.15); a small
+      down hold keeps the wedge pressed on the tiles. Then export (Export tab).</p>
+    <div class="grid"><div class="card" id="scoopCard">
+      <h3>scoopula <span class="badge" id="scOk">–</span> <span class="badge" id="scCal">–</span></h3>
+      <div class="row" style="gap:22px"><div><div class="hint">mode</div><div class="big" id="scMode">–</div></div>
+        <div><div class="hint">estimate (0 up, 1 down)</div><div class="big" id="scEst">–</div></div>
+        <div><div class="hint">power</div><div class="big" id="scPow">–</div></div>
+        <div><div class="hint">timing</div><div class="big" id="scTiming">–</div></div></div>
+      <div class="row"><label class="inline">down power <input type="number" id="scDownPower" step="0.05"></label>
+        <label class="inline">down ms <input type="number" id="scDownMs" step="10"></label></div>
+      <div class="row"><label class="inline">up power <input type="number" id="scUpPower" step="0.05"></label>
+        <label class="inline">up ms <input type="number" id="scUpMs" step="10"></label></div>
+      <div class="row"><label class="inline">down hold <input type="number" id="scDownHold" step="0.01"></label>
+        <label class="inline">up hold <input type="number" id="scUpHold" step="0.01"></label>
+        <button class="small primary" onclick="scoopApply()">Apply</button></div>
+      <div class="row"><label class="inline">nudge power <input type="number" id="scNudgeP" value="0.3" step="0.05"></label>
+        <label class="inline">ms <input type="number" id="scNudgeMs" value="120" step="20"></label>
+        <button class="small" onclick="cmd('scoopNudge',{power:num('scNudgeP'),ms:num('scNudgeMs')})">Nudge +</button>
+        <button class="small" onclick="cmd('scoopNudge',{power:-num('scNudgeP'),ms:num('scNudgeMs')})">Nudge −</button></div>
+      <div class="row"><button class="small" onclick="cmd('scoopAssume',{at:'up'})">It is UP</button>
+        <button class="small" onclick="cmd('scoopAssume',{at:'down'})">It is DOWN</button></div>
+      <div class="row"><button class="small" onclick="scoopApply().then(function(){return cmd('scoopTime',{dir:'down'});})">Time DOWN</button>
+        <button class="small" onclick="scoopApply().then(function(){return cmd('scoopTime',{dir:'up'});})">Time UP</button>
+        <button class="small primary" onclick="cmd('scoopStop',{arrived:1})">Arrived</button>
+        <button class="small" onclick="cmd('scoopStop',{})">Stop</button></div>
+      <div class="row"><button class="small" onclick="cmd('scoopMove',{dir:'down'})">Go down</button>
+        <button class="small" onclick="cmd('scoopMove',{dir:'up'})">Go up</button>
+        <span class="hint" id="scLast"></span></div>
+      <div class="hint" id="scErr"></div>
+    </div></div>
   </section>
 </div>
 
@@ -582,7 +643,8 @@
     <p class="hint" style="margin-top:0">Raw open-loop power on one motor port. <b>Every direction flag is ignored</b>:
       positive power is the port's own forward. Use it to find which port a motor is on, whether it is
       wired, and which way it turns. One port runs at a time; starting one stops every other mechanism on this
-      dashboard, and any other motion command stops it.</p>
+      dashboard <b>except the intake</b> (unless the port you pick is an intake motor), and any other motion command
+      except the intake buttons stops it.</p>
     <div class="msg warn">Control Hub ports 0–3 are the <b>drive motors</b> (<code>sm0</code>–<code>sm3</code>). Put the
       robot on blocks before running them, or it will drive.</div>
     <div class="row" style="margin-top:10px">
@@ -598,6 +660,19 @@
       <button onclick="motorPort(-1)">Run reversed</button>
       <button class="stop" onclick="cmd('motorPortStop')">Stop</button>
     </div>
+    <div class="row">
+      <button class="primary" onclick="motorPortFull(1)">Run FULL power</button>
+      <button onclick="motorPortFull(-1)">Run FULL reversed</button>
+      <span class="hint">power ±1.0, for the time above</span>
+    </div>
+    <div class="row">
+      <label class="inline">Intake alongside</label>
+      <button class="small" onclick="cmd('intake',{mode:'IN'})">Intake</button>
+      <button class="small" onclick="cmd('intake',{mode:'OUT'})">Reverse</button>
+      <button class="small" onclick="cmd('intake',{mode:'OFF'})">Off</button>
+      <span class="stat" id="mpIntakeInfo"></span>
+      <span class="hint">Shipped intake logic (direction flags and reject apply), keeps the port running.</span>
+    </div>
     <p class="hint">A port with nothing configured is still driven, through the hub's motor controller. Ticks and
       velocity are only meaningful when an encoder is plugged into that port. Keep this page open: the watchdog stops
       everything after 30 s with no web client.</p>
@@ -612,8 +687,8 @@
   <section>
     <h2>Shooting zone map</h2>
     <p class="hint" style="margin-top:0">Each cell is a square of the field the shooter is allowed to fire from
-      (<code>ZoneCheck.inZone</code>). Red-alliance frame: x → from the red wall, y ↑ from the audience wall; blue
-      is mirrored through the field center. Click a cell to toggle it, or click and drag to paint. Edits are live for
+      (<code>ZoneCheck.inZone</code>). Red-alliance frame, drawn over the field: x → from the red wall (left), y ↑ from the audience wall
+      (bottom); blue is mirrored through the field center. Click a cell to toggle it, or click and drag to paint. Edits are live for
       this run and restored on STOP; ship them from the Export tab (<code>mechtune.py export --only zone --write</code>).</p>
     <div class="row">
       <label class="inline">grid <input type="number" id="zX" min="1" max="48" step="1"> × <input type="number" id="zY" min="1" max="48" step="1"> cells (x × y)</label>
@@ -624,6 +699,17 @@
       <label class="inline">shooter offset pollen <input type="number" id="zOffP" step="1"> in</label>
       <label class="inline">nectar <input type="number" id="zOffN" step="1"> in</label>
       <button class="small" onclick="cmd('zoneOffsets',{pollen:num('zOffP'),nectar:num('zOffN')})">Apply live</button>
+    </div>
+    <div class="row">
+      <span class="stat" id="zRobot"></span>
+    </div>
+    <div class="row">
+      <label class="inline">set pose x <input type="number" id="zPx" step="0.5"></label>
+      <label class="inline">y <input type="number" id="zPy" step="0.5"></label>
+      <label class="inline">heading <input type="number" id="zPh" step="1"> deg</label>
+      <button class="small" onclick="cmd('setPose',{x:num('zPx'),y:num('zPy'),deg:num('zPh')})">Set pose</button>
+      <span class="hint">The robot's cell is outlined in yellow, the arrow is its heading (5 Hz, from the Pinpoint).
+        Push the robot around to see where the zone is. Field frame: x from the red wall, y from the audience wall.</span>
     </div>
   </section>
   <div class="grid">
@@ -662,6 +748,28 @@
       <li><b>Record</b> that wheel. Move to another distance and repeat. Spread the spots over the range you shoot from.</li>
       <li>Pick linear or polynomial, check the curve and residuals, then <b>Save fit</b>, and on the laptop run the export command at the bottom.</li>
     </ol>
+  </section>
+  <section style="margin-top:14px">
+    <h2>Feed — intake and gate</h2>
+    <p class="hint" style="margin-top:0">To shoot while you find each distance's speed: run the intake and lower the
+      gate so pieces reach the flywheels. <b>Feed on</b> does both; <b>Feed off</b> stops the intake and raises the gate.
+      Gate positions default to the shipped <code>Gate.openPos</code> / <code>closePos</code>; edit them here if needed.</p>
+    <div class="row">
+      <button class="primary" onclick="feedOn()">Feed on (intake + gate down)</button>
+      <button class="stop" onclick="feedOff()">Feed off</button>
+      <span class="stat" id="feedInfo"></span>
+    </div>
+    <div class="row">
+      <span>Intake</span>
+      <button class="small" onclick="cmd('intake',{mode:'IN'})">Intake</button>
+      <button class="small" onclick="cmd('intake',{mode:'OUT'})">Reverse</button>
+      <button class="small" onclick="cmd('intake',{mode:'OFF'})">Off</button>
+      <span style="margin-left:16px">Gate</span>
+      <button class="small" onclick="gateTo('feedGateDown')">Lower (open)</button>
+      <button class="small" onclick="gateTo('feedGateUp')">Raise (close)</button>
+      <label class="inline">down <input type="number" id="feedGateDown" value="0.347" step="0.005" min="0" max="1"></label>
+      <label class="inline">up <input type="number" id="feedGateUp" value="0.482" step="0.005" min="0" max="1"></label>
+    </div>
   </section>
   <div class="grid">
     <section style="margin-top:14px">
@@ -729,6 +837,43 @@
 </div>
 
 <!-- ======================================================== EXPORT -->
+<div class="tab" id="tab-ds">
+  <section>
+    <h2>Driver Station (drive without a DS)</h2>
+    <p class="hint" style="margin-top:0">Runs any OpMode through FTC Dashboard (port 8000) and feeds <b>gamepad1</b> from a
+      controller plugged into this computer, or from the on-screen sticks / keyboard. Dashboard only overrides gamepads when
+      no real Driver Station gamepad is attached, and it zeroes them if this page stops sending for 500 ms. Hiding this tab,
+      switching windows or pressing STOP sends neutral sticks and turns the gamepad off. <b>TeleOp has no fence.</b>
+      Close any open <code>/dash</code> page with a controller: it would send gamepad state too.</p>
+    <div class="row">
+      <span class="stat"><span id="dsDot" class="dot off"></span><span id="dsLink">Dashboard: connecting…</span></span>
+      <span class="stat">OpMode <b id="dsOp">–</b> <b id="dsState"></b></span>
+      <span class="stat">Battery <b id="dsVolts">–</b></span>
+    </div>
+    <div class="row">
+      <select id="dsOpList" style="min-width:220px"></select>
+      <button class="primary" id="dsInit">INIT</button>
+      <button class="on" id="dsStart">START</button>
+      <button class="stop" id="dsStop">STOP</button>
+    </div>
+    <div class="row">
+      <button id="dsEnable">Gamepad: OFF — click to enable</button>
+      <label class="inline">speed cap <input type="range" id="dsCap" min="0.1" max="1" step="0.05" value="0.5"> <b id="dsCapV">50%</b></label>
+      <span class="hint" id="dsSrc">input: –</span>
+    </div>
+    <div class="grid">
+      <div class="card"><h3>Left stick <span class="hint">drive (W A S D)</span></h3>
+        <div class="dsPad" id="dsPadL"><div class="dsKnob"></div></div></div>
+      <div class="card"><h3>Right stick <span class="hint">turn (← → or Q E)</span></h3>
+        <div class="dsPad" id="dsPadR"><div class="dsKnob"></div></div></div>
+      <div class="card"><h3>Buttons <span class="hint">hold to press</span></h3>
+        <div class="row" id="dsBtns"></div>
+        <div class="kv"><span>sending</span><span id="dsOut" style="font-family:monospace;font-size:12px">–</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
 <div class="tab" id="tab-export">
   <section>
     <h2>Values to ship</h2>
@@ -786,6 +931,10 @@ function cmd(action, params) {
     .then(function (j) { lastSeq = j.seq; return j; })
     .catch(function () { $('hdrMsg').textContent = 'Command not delivered (robot offline?)'; });
 }
+// Feed panel (Flywheels tab): intake + gate for real-shot tests.
+function gateTo(id) { return cmd('servoPos', {name: 'gate', pos: num(id)}); }
+function feedOn() { return cmd('intake', {mode: 'IN'}).then(function () { return gateTo('feedGateDown'); }); }
+function feedOff() { return cmd('intake', {mode: 'OFF'}).then(function () { return gateTo('feedGateUp'); }); }
 function say(t) { $('hdrMsg').textContent = t; }
 
 function copy(id, btn) {
@@ -861,7 +1010,9 @@ var CHECKS = [
       how: 'Turret limits tab: put each turret where it sits at match start, Mark start.'}
   ]},
   {g: 'Scoopula', tab: 'turret', items: [
-    {id: 'sc', what: 'Scoop / unscoop positions', f: ['scoopPos', 'unscoopPos'], how: 'Slide it, then Mark scoop and Mark unscoop.'}
+    {id: 'sc', what: 'Timed down / up moves and holds (continuous-rotation servo)',
+      f: ['SCOOP_DOWN_POWER', 'SCOOP_DOWN_MS', 'SCOOP_UP_POWER', 'SCOOP_UP_MS', 'SCOOP_DOWN_HOLD', 'SCOOP_UP_HOLD'],
+      how: 'Scoopula card: nudge it up and press It is UP, Time DOWN / Arrived, Time UP / Arrived, test Go down / Go up, set the holds.'}
   ]},
   {g: 'Intake', tab: 'color', items: [
     {id: 'idir', what: 'Motor directions (no fighting)', tab: 'intakedir',
@@ -1062,7 +1213,7 @@ function turretCal(w) {
 }
 
 function buildServoCards() {
-  var defs = [['gate', ['open', 'close']], ['scoopula', ['scoop', 'unscoop']]];
+  var defs = [['gate', ['open', 'close']]];
   $('servoCards').innerHTML = defs.map(function (d) {
     var n = d[0], id = 's' + n;
     return '<div class="card"><h3>' + n + ' <span class="badge" id="' + id + 'Ok">–</span></h3>' +
@@ -1077,6 +1228,29 @@ function buildServoCards() {
         '<button class="small" onclick="cmd(\'gatePulse\',{ms:num(\'gatePulseMs\')})">Pulse open</button>' +
         '<span class="hint">opens then closes — feeds one staged piece</span></div>' : '') + '</div>';
   }).join('');
+}
+
+// Scoopula (CR servo): the inputs follow the robot's values whenever those change (a timing result lands
+// in down/up ms), unless the box is being typed in.
+var SC_KEYS = [['scDownPower', 'downPower'], ['scDownMs', 'downMs'], ['scUpPower', 'upPower'], ['scUpMs', 'upMs'],
+  ['scDownHold', 'downHold'], ['scUpHold', 'upHold']];
+var scSeen = {};
+function scoopApply() {
+  return cmd('scoopParams', {downPower: num('scDownPower'), downMs: num('scDownMs'), upPower: num('scUpPower'),
+    upMs: num('scUpMs'), downHold: num('scDownHold'), upHold: num('scUpHold')});
+}
+function renderScoop(sc) {
+  if (!sc) return;
+  setText('scOk', sc.ok ? 'scoopula' : 'missing'); $('scOk').className = 'badge' + (sc.ok ? '' : ' bad');
+  setText('scCal', sc.calibrated ? 'calibrated' : 'not calibrated'); $('scCal').className = 'badge' + (sc.calibrated ? '' : ' warn');
+  setText('scMode', sc.mode === 'MOVE' ? (sc.down ? 'DOWN' : 'UP') : sc.mode);
+  setText('scEst', f(sc.est, 2)); setText('scPow', f(sc.power, 2));
+  setText('scTiming', sc.timingMs == null ? '–' : f(sc.timingMs) + ' ms');
+  setText('scLast', sc.lastTimedMs == null ? '' : 'last timed move ' + f(sc.lastTimedMs) + ' ms');
+  setText('scErr', sc.error || '');
+  SC_KEYS.forEach(function (k) {
+    if (scSeen[k[1]] !== sc[k[1]] && document.activeElement !== $(k[0])) { $(k[0]).value = sc[k[1]]; scSeen[k[1]] = sc[k[1]]; }
+  });
 }
 
 function sample(label) {
@@ -1127,6 +1301,9 @@ var mpPort = 0;
 function motorPort(sign) {
   cmd('motorPort', {hub: $('mpHub').value, port: mpPort, power: sign * Math.abs(num('mpPower')), seconds: num('mpSecs')});
 }
+function motorPortFull(sign) {
+  cmd('motorPort', {hub: $('mpHub').value, port: mpPort, power: sign, seconds: num('mpSecs')});
+}
 function pickPort(p) { mpPort = p; renderPorts(); }
 function renderPorts() {
   var P = S && S.ports; if (!P) return;
@@ -1141,6 +1318,7 @@ function renderPorts() {
     return '<button class="small' + (i === mpPort ? ' on' : '') + '" onclick="pickPort(' + i + ')">port ' + i + ' · ' +
       (n ? esc(n) : '<i>not configured</i>') + (on ? ' ▶' : '') + '</button>';
   }).join('') : '');
+  if (S.intake) setText('mpIntakeInfo', S.intake.ok ? 'intake ' + S.intake.mode : 'intake unavailable');
   var run = P.running ? P.hubs.filter(function (h) { return h.address === P.address; })[0] : null;
   setHtml('mpLive', P.running
     ? '<div class="kv"><span>running</span><span>' + esc(run ? run.label : P.address) + ' port ' + P.port +
@@ -1180,19 +1358,25 @@ function renderBreakIn() {
 var zonePaint = null;
 function zoneGrid(name, map, z) {
   var cw = z.field / Math.max(1, z.x), ch = z.field / Math.max(1, z.y);
-  var h = '<table class="zgrid">';
+  // The robot's cell as ZoneCheck sees it (already mirrored for blue - the grid is the red frame).
+  var rc = z.robot && z.robot[name];
+  var rh = z.robot ? z.robot.h + (z.alliance === 'BLUE' ? 180 : 0) : 0;
+  // Cells over the field drawing; top row = far wall. Axis ticks are the cell edges in inches.
+  var h = '<div class="zwrap"><div class="zaxis-y">';
+  for (var j = 0; j <= z.y; j++) h += '<span>' + f(j * ch, 0) + '</span>';
+  h += '</div><div class="zfield" style="grid-template-columns:repeat(' + z.x + ',1fr);grid-template-rows:repeat(' + z.y + ',1fr)">';
   for (var y = map.length - 1; y >= 0; y--) {
-    h += '<tr><td class="ax">' + f(y * ch, 0) + '</td>';
     for (var x = 0; x < map[y].length; x++) {
-      h += '<td data-map="' + name + '" data-x="' + x + '" data-y="' + y + '" class="' + (map[y][x] ? 'on ' + name : '') +
+      var here = rc && rc.cx === x && rc.cy === y;
+      h += '<div data-map="' + name + '" data-x="' + x + '" data-y="' + y + '" class="zc' + (map[y][x] ? ' on ' + name : '') +
+        (here ? ' robot' : '') +
         '" title="x ' + f(x * cw, 1) + '–' + f((x + 1) * cw, 1) + ' in, y ' + f(y * ch, 1) + '–' + f((y + 1) * ch, 1) + ' in">' +
-        (map[y][x] ? '●' : '') + '</td>';
+        (here ? '<span class="rarrow" style="transform:rotate(' + f(-rh, 0) + 'deg)">➤</span>' : '') + '</div>';
     }
-    h += '</tr>';
   }
-  h += '<tr><td class="ax"></td>';
-  for (var i = 0; i < z.x; i++) h += '<td class="ax">' + f(i * cw, 0) + '</td>';
-  return h + '</tr></table>';
+  h += '</div><span></span><div class="zaxis-x">';
+  for (var i = 0; i <= z.x; i++) h += '<span>' + f(i * cw, 0) + '</span>';
+  return h + '</div></div>';
 }
 function renderZone() {
   var z = S.zone; if (!z) return;
@@ -1200,6 +1384,11 @@ function renderZone() {
   var count = function (m) { return m.reduce(function (a, r) { return a + r.reduce(function (b, v) { return b + v; }, 0); }, 0); };
   setText('zInfo', z.x + ' × ' + z.y + ' cells of ' + f(z.field / z.x, 1) + ' × ' + f(z.field / z.y, 1) + ' in · pollen ' +
     count(z.pollen) + ' on · nectar ' + count(z.nectar) + ' on');
+  var r = z.robot;
+  setText('zRobot', !r ? 'Robot position: no pose' + (z.poseError ? ' (' + z.poseError + ')' : '') + ' - set it below.'
+    : 'Robot ' + (z.alliance || '') + ': x ' + f(r.x, 1) + ', y ' + f(r.y, 1) + ' in, heading ' + f(r.h, 0) + '° · pollen cell (' +
+      r.pollen.cx + ', ' + r.pollen.cy + ') ' + (r.pollen.in ? 'IN ZONE' : 'not in zone') + ' · nectar ' +
+      (r.nectar.in ? 'IN ZONE' : 'not in zone'));
   if (zonePaint !== null) return;
   setHtml('zonePollen', zoneGrid('pollen', z.pollen, z));
   setHtml('zoneNectar', zoneGrid('nectar', z.nectar, z));
@@ -1210,16 +1399,16 @@ function zoneSet(td) {
   if (on === zonePaint) return;
   var m = td.dataset.map, x = +td.dataset.x, y = +td.dataset.y;
   if (S && S.zone && S.zone[m] && S.zone[m][y]) S.zone[m][y][x] = zonePaint;
-  td.classList.toggle('on', !!zonePaint); td.classList.toggle(m, !!zonePaint); td.textContent = zonePaint ? '●' : '';
+  td.classList.toggle('on', !!zonePaint); td.classList.toggle(m, !!zonePaint);
   delete htmlCache[m === 'pollen' ? 'zonePollen' : 'zoneNectar'];
   cmd('zoneCell', {map: m, x: x, y: y, v: zonePaint});
 }
 ['zonePollen', 'zoneNectar'].forEach(function (id) {
   $(id).addEventListener('mousedown', function (e) {
-    var td = e.target.closest('td[data-map]'); if (!td) return;
+    var td = e.target.closest('[data-map]'); if (!td) return;
     e.preventDefault(); zonePaint = td.classList.contains('on') ? 0 : 1; zoneSet(td);
   });
-  $(id).addEventListener('mouseover', function (e) { if (zonePaint !== null) zoneSet(e.target.closest('td[data-map]')); });
+  $(id).addEventListener('mouseover', function (e) { if (zonePaint !== null) zoneSet(e.target.closest('[data-map]')); });
 });
 document.addEventListener('mouseup', function () { zonePaint = null; });
 
@@ -1707,6 +1896,11 @@ function render() {
   $('swerveStatus').innerHTML = S && S.swerveLive
     ? '<span class="badge good">Swerve Bring-Up is running</span> — open <a href="/swerve" target="_blank">/swerve</a>.'
     : '<span class="badge">Swerve Bring-Up is not running</span> — select it on the Driver Station to tune the drivetrain.';
+  if (live && S.intake && S.servos) {
+    var g = S.servos.filter(function (x) { return x.name === 'gate'; })[0];
+    setText('feedInfo', (S.intake.ok ? 'intake ' + S.intake.mode : 'intake unavailable') +
+      ' · gate ' + (g && g.pos != null ? g.pos.toFixed(3) : 'not set'));
+  }
   renderChecks();
   if (!live) {
     $('ovStatus').className = 'msg bad';
@@ -1732,7 +1926,9 @@ function render() {
     '<div class="kv"><span>gate marked</span><span>' + (S.shoot.gateReady ? 'yes' : '<span class="badge bad">no</span>') + '</span></div>' +
     '<div class="kv"><span>gate windows logged</span><span>' + S.shoot.windows.length + '</span></div></div>');
   ov.push('<div class="card"><h3>Turrets &amp; servos</h3>' + S.turrets.concat(S.servos).map(function (t) {
-    return '<div class="kv"><span>' + t.name + (t.center != null ? ' turret' : '') + '</span><span>' + (t.ok ? 'pos ' + f(t.pos, 3) : '<span class="badge bad">missing</span>') + '</span></div>'; }).join('') + '</div>');
+    return '<div class="kv"><span>' + t.name + (t.center != null ? ' turret' : '') + '</span><span>' + (t.ok ? 'pos ' + f(t.pos, 3) : '<span class="badge bad">missing</span>') + '</span></div>'; }).join('') +
+    (S.scoop ? '<div class="kv"><span>scoopula (CR, timed)</span><span>' + (S.scoop.ok ? S.scoop.mode + ' · est ' + f(S.scoop.est, 2) +
+      (S.scoop.calibrated ? '' : ' · not calibrated') : '<span class="badge bad">missing</span>') + '</span></div>' : '') + '</div>');
   ov.push('<div class="card"><h3>Color sensor ' + (S.color.ok ? '' : '<span class="badge bad">missing</span>') + '</h3>' +
     '<div class="kv"><span>r g b a</span><span>' + [S.color.r, S.color.g, S.color.b, S.color.a].join(' ') + '</span></div>' +
     '<div class="kv"><span>samples</span><span>' + S.color.samples + '</span></div>' +
@@ -1847,6 +2043,7 @@ function render() {
       warn.map(function (w) { return '<div class="badge warn">' + w + '</div>'; }).join(''));
     fillOnce(id, function () { $(id + 'Min').value = t.min; $(id + 'Max').value = t.max; $(id + 'Start').value = t.start; });
   });
+  renderScoop(S.scoop);
   S.servos.forEach(function (s) {
     var id = 's' + s.name;
     setText(id + 'Ok', s.ok ? s.device : 'missing ' + s.device); $(id + 'Ok').className = 'badge' + (s.ok ? '' : ' bad');
@@ -1962,5 +2159,166 @@ setInterval(prompts, 5000);
 window.addEventListener('resize', function () { drawCharts(); drawTrials(); });
 poll();
 </script>
+<style>
+  .dsPad { position: relative; width: 220px; height: 220px; max-width: 100%; margin: 6px auto; border-radius: 50%;
+    background: var(--panel); border: 1px solid var(--line); touch-action: none; user-select: none; }
+  .dsKnob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+    background: var(--accent); opacity: .85; pointer-events: none; }
+  .dsBtn.held { background: #123122; border-color: var(--good); }
+</style>
+<script>
+// Driver Station tab: no-DS driving through FTC Dashboard's gamepad override (RECEIVE_GAMEPAD_STATE).
+// Diagnostic only. Dashboard copies the state into the active OpMode's gamepad1/gamepad2 when no DS gamepad is
+// associated and resets them to neutral 500 ms after the last message (FtcDashboard GAMEPAD_WATCHDOG_INTERVAL).
+(function () {
+  var ws = null, enabled = false, status = {}, opList = [];
+  var held = {}, keys = {}, pads = { L: [0, 0], R: [0, 0] };
+  var DEAD = 0.06;
+  function $$(id) { return document.getElementById(id); }
+  function neutral() {
+    return { left_stick_x: 0, left_stick_y: 0, right_stick_x: 0, right_stick_y: 0, dpad_up: false, dpad_down: false,
+      dpad_left: false, dpad_right: false, a: false, b: false, x: false, y: false, guide: false, start: false, back: false,
+      left_bumper: false, right_bumper: false, left_stick_button: false, right_stick_button: false,
+      left_trigger: 0, right_trigger: 0, touchpad: false };
+  }
+  function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  // Gamepad goes to the tuner's own bridge (/tune/gamepad -> GamepadBridge), not to Dashboard: on SDK 12 an
+  // iterative OpMode re-copies its DS gamepad data into gamepad1 before every loop(), wiping Dashboard's write.
+  var padBusy = false, padReply = '';
+  function sendNeutral() { fetch('/tune/gamepadOff').catch(function () {}); }
+  function postPad(g) {
+    if (padBusy) return;
+    var btn = Object.keys(g).filter(function (k) { return g[k] === true; }).join(',');
+    var q = 'lx=' + g.left_stick_x + '&ly=' + g.left_stick_y + '&rx=' + g.right_stick_x + '&ry=' + g.right_stick_y +
+      '&lt=' + (+g.left_trigger).toFixed(3) + '&rt=' + (+g.right_trigger).toFixed(3) + '&btn=' + encodeURIComponent(btn);
+    padBusy = true;
+    fetch('/tune/gamepad?' + q).then(function (r) { return r.json(); }).then(function (j) {
+      padReply = j.ok ? ('robot: ok, ' + j.opMode) : ('robot: ' + (j.message || 'refused'));
+    }).catch(function () { padReply = 'robot: no reply'; }).then(function () { padBusy = false; });
+  }
+  function setEnabled(on) {
+    enabled = on;
+    if (!on) sendNeutral();
+    var b = $$('dsEnable');
+    b.textContent = on ? 'Gamepad: ON — click to turn off' : 'Gamepad: OFF — click to enable';
+    b.classList.toggle('on', on);
+  }
+  function connect() {
+    try { ws = new WebSocket('ws://' + location.hostname + ':8000'); } catch (e) { setTimeout(connect, 2000); return; }
+    ws.onopen = function () { $$('dsDot').className = 'dot on'; $$('dsLink').textContent = 'Dashboard: connected'; send({ type: 'GET_ROBOT_STATUS' }); };
+    ws.onclose = function () { $$('dsDot').className = 'dot off'; $$('dsLink').textContent = 'Dashboard: disconnected — retrying'; setEnabled(false); setTimeout(connect, 2000); };
+    ws.onerror = function () {};
+    ws.onmessage = function (ev) {
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.type === 'RECEIVE_ROBOT_STATUS') {
+        status = m.status || {};
+        $$('dsOp').textContent = status.activeOpMode || '–';
+        $$('dsState').textContent = status.activeOpModeStatus || '';
+        $$('dsVolts').textContent = status.batteryVoltage != null ? (+status.batteryVoltage).toFixed(2) + ' V' : '–';
+      } else if (m.type === 'RECEIVE_OP_MODE_LIST') {
+        var raw = m.opModeInfoList || m.opModeList || [];   // Dashboard 0.5.1 sends opModeInfoList
+        opList = raw.map(function (x) { return typeof x === 'string' ? x : (x.name || ''); }).filter(Boolean).sort();
+        var sel = $$('dsOpList'), cur = sel.value || 'TeleOp';
+        sel.innerHTML = opList.map(function (n) { return '<option>' + n.replace(/</g, '&lt;') + '</option>'; }).join('');
+        if (opList.indexOf(cur) >= 0) sel.value = cur;
+      }
+    };
+  }
+  // ---- on-screen sticks
+  function bindPad(id, key) {
+    var pad = $$(id), knob = pad.firstElementChild, active = null;
+    function upd(e) {
+      var r = pad.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = r.width / 2 - 28;
+      var dx = (e.clientX - cx) / rad, dy = (e.clientY - cy) / rad, m = Math.hypot(dx, dy);
+      if (m > 1) { dx /= m; dy /= m; }
+      pads[key] = [dx, dy];
+      knob.style.transform = 'translate(' + (dx * rad) + 'px,' + (dy * rad) + 'px)';
+    }
+    function end() { active = null; pads[key] = [0, 0]; knob.style.transform = ''; }
+    pad.addEventListener('pointerdown', function (e) { active = e.pointerId; pad.setPointerCapture(e.pointerId); upd(e); });
+    pad.addEventListener('pointermove', function (e) { if (active === e.pointerId) upd(e); });
+    pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); pad.addEventListener('lostpointercapture', end);
+  }
+  bindPad('dsPadL', 'L'); bindPad('dsPadR', 'R');
+  // ---- buttons (hold)
+  [['x', 'X (blue)'], ['b', 'B (red)'], ['a', 'A'], ['y', 'Y'], ['left_bumper', 'LB'], ['right_bumper', 'RB'],
+   ['dpad_up', '↑'], ['dpad_down', '↓'], ['dpad_left', '←'], ['dpad_right', '→']].forEach(function (p) {
+    var b = document.createElement('button'); b.className = 'small dsBtn'; b.textContent = p[1];
+    var on = function (e) { e.preventDefault(); held[p[0]] = true; b.classList.add('held'); };
+    var off = function () { held[p[0]] = false; b.classList.remove('held'); };
+    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off);
+    $$('dsBtns').appendChild(b);
+  });
+  // ---- keyboard (only while this tab is showing)
+  function tabShowing() { var t = $$('tab-ds'); return t && t.classList.contains('sel'); }
+  window.addEventListener('keydown', function (e) {
+    if (!tabShowing() || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    keys[e.key.toLowerCase()] = true; if (/^arrow/.test(e.key.toLowerCase())) e.preventDefault();
+  });
+  window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+  // ---- safety: anything that takes the page away turns the gamepad off
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'visible') setEnabled(false); });
+  window.addEventListener('blur', function () { keys = {}; setEnabled(false); });
+  window.addEventListener('pagehide', function () { setEnabled(false); });
+  $('nav').addEventListener('click', function () { setTimeout(function () { if (!tabShowing()) setEnabled(false); }, 0); });
+  // ---- controls
+  $$('dsEnable').onclick = function () { setEnabled(!enabled); };
+  $$('dsCap').oninput = function () { $$('dsCapV').textContent = Math.round(this.value * 100) + '%'; };
+  $$('dsInit').onclick = function () { var n = $$('dsOpList').value; if (n) send({ type: 'INIT_OP_MODE', opModeName: n }); };
+  $$('dsStart').onclick = function () { send({ type: 'START_OP_MODE' }); };
+  $$('dsStop').onclick = function () { setEnabled(false); send({ type: 'STOP_OP_MODE' }); };
+  // ---- 20 Hz: read inputs, send
+  function dz(v) { return Math.abs(v) < DEAD ? 0 : v; }
+  // Controller detection as FTC Dashboard 0.5.1 does it (its client accepts these three families).
+  function padKind(gp) {
+    var id = gp.id || '';
+    if (id.indexOf('Logitech Dual Action') >= 0) return 'logitech-dual-action';
+    if ((/054c/i.test(id) && /09cc|05c4|0ce6/i.test(id)) || (/7545/i.test(id) && /104/i.test(id))) return 'dualshock4';
+    if (gp.mapping === 'standard' || id.indexOf('Xbox 360') >= 0 || /xinput/i.test(id)) return 'standard';
+    return '';
+  }
+  // Deadzone with rescale, so the stick still reaches 1.0 (Dashboard's hr()).
+  function rs(v, d) { v = v || 0; if (Math.abs(v) < d) return 0; var s = v > 0 ? 1 : -1; return s * Math.min(1, (Math.abs(v) - d) / (1 - d)); }
+  setInterval(function () {
+    var g = neutral(), src = 'on-screen / keyboard';
+    var all = navigator.getGamepads ? Array.prototype.slice.call(navigator.getGamepads()) : [];
+    var p = null, kind = '';
+    all.forEach(function (gp) { if (!p && gp && gp.connected && (kind = padKind(gp))) p = gp; });
+    if (!p) { var anyPad = all.filter(function (gp) { return gp && gp.connected; })[0];
+      if (anyPad) src = 'unsupported controller "' + anyPad.id.slice(0, 50) + '" (mapping ' + (anyPad.mapping || 'none') + ') - using on-screen'; }
+    if (p) {
+      var B = function (i) { return !!(p.buttons[i] && p.buttons[i].pressed); }, V = function (i) { return p.buttons[i] ? p.buttons[i].value : 0; };
+      src = kind + ': ' + p.id.slice(0, 50);
+      var dzv = kind === 'logitech-dual-action' ? 0.06 : kind === 'dualshock4' ? 0.04 : 0.15;
+      if (kind === 'logitech-dual-action') {   // same axis/button map FTC Dashboard 0.5.1 uses for this pad
+        g.left_stick_x = rs(-p.axes[1], dzv); g.left_stick_y = rs(p.axes[2], dzv); g.right_stick_x = rs(-p.axes[3], dzv); g.right_stick_y = rs(p.axes[4], dzv);
+        g.a = B(1); g.b = B(2); g.x = B(0); g.y = B(3);
+      } else {
+        g.left_stick_x = rs(p.axes[0], dzv); g.left_stick_y = rs(p.axes[1], dzv); g.right_stick_x = rs(p.axes[2], dzv); g.right_stick_y = rs(p.axes[3], dzv);
+        g.a = B(0); g.b = B(1); g.x = B(2); g.y = B(3); g.guide = B(16);
+      }
+      g.left_bumper = B(4); g.right_bumper = B(5); g.left_trigger = V(6); g.right_trigger = V(7);
+      g.back = B(8); g.start = B(9); g.left_stick_button = B(10); g.right_stick_button = B(11);
+      g.dpad_up = B(12); g.dpad_down = B(13); g.dpad_left = B(14); g.dpad_right = B(15);
+    } else {
+      var k = function (c) { return keys[c] ? 1 : 0; };
+      g.left_stick_x = pads.L[0] + k('d') - k('a'); g.left_stick_y = pads.L[1] + k('s') - k('w');
+      g.right_stick_x = pads.R[0] + k('arrowright') + k('e') - k('arrowleft') - k('q'); g.right_stick_y = pads.R[1];
+      ['left_stick_x', 'left_stick_y', 'right_stick_x', 'right_stick_y'].forEach(function (f) { g[f] = Math.max(-1, Math.min(1, g[f])); });
+    }
+    Object.keys(held).forEach(function (f) { if (held[f]) g[f] = true; });
+    var cap = +$$('dsCap').value;
+    ['left_stick_x', 'left_stick_y', 'right_stick_x', 'right_stick_y'].forEach(function (f) { g[f] = +(g[f] * cap).toFixed(3); });
+    $$('dsSrc').textContent = 'input: ' + src;
+    $$('dsOut').textContent = enabled ? ('LX ' + g.left_stick_x + '  LY ' + g.left_stick_y + '  RX ' + g.right_stick_x + '   ' + padReply) : 'off';
+    if (enabled && document.visibilityState === 'visible' && tabShowing()) {
+      postPad(g);
+    }
+  }, 50);
+  setInterval(function () { send({ type: 'GET_ROBOT_STATUS' }); }, 500);
+  connect();
+})();
+</script>
+
 </body>
 </html>

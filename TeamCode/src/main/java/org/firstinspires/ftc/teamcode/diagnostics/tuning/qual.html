@@ -82,6 +82,12 @@
   <div class="help">Push the robot into the corner exactly as TeleOp's relocalize expects (the same pose as the SHARE button),
     then press the corner button. That also sets the alliance. After that, move the robot as little as possible: the Pinpoint
     keeps tracking if you push or slide it.</div>
+  <div class="row"><button class="big" onclick="cmd('turretPark')">Park turret (relocalize position)</button>
+    <label>position</label><input id="parkPos" type="number" step="0.01" min="0" max="1" style="width:80px">
+    <button onclick="cmd('turretPark',{pos:num('parkPos')})">Park here</button>
+    <span class="muted">Same spot TeleOp parks it at while relocalizing (<code>Turret.RESET_POSE</code>). Park it before backing
+      into the corner. If it is not flat against the back, change the number and press <b>Park here</b> until it is. That
+      sets RESET_POSE live; export (group turret) to keep it. Turns Aim off.</span></div>
   <div class="row"><button class="big go" onclick="cmd('relocalize',{side:'RED'})">Relocalize RED corner</button>
     <button class="big go" onclick="cmd('relocalize',{side:'BLUE'})">Relocalize BLUE corner</button></div>
   <div class="kv"><span>x</span><b id="px">-</b><span>y</span><b id="py">-</b><span>heading</span><b id="ph">-</b><span>alliance</span><b id="pal">-</b></div>
@@ -258,6 +264,7 @@ document.addEventListener('keydown', function (e) {
   else if (e.key === 'm' || e.key === 'M') tally(0);
 });
 // ---- render
+var lastResetPose = null;
 function render() {
   var live = S && S.live;
   $('liveDot').className = 'dot' + (live ? ' on' : '');
@@ -286,6 +293,10 @@ function render() {
   var r = S.reg;
   setText('px', f(r.x, 1)); setText('py', f(r.y, 1)); setText('ph', f(r.h, 1) + '°'); setText('pal', r.alliance);
   setText('poseErr', r.poseOk ? '' : 'No pose: ' + r.poseError);
+  // Park position box follows the robot's RESET_POSE whenever it changes, unless it is being typed in.
+  if (S.resetPose != null && S.resetPose !== lastResetPose && document.activeElement !== $('parkPos')) {
+    $('parkPos').value = S.resetPose; lastResetPose = S.resetPose;
+  }
   $('alRED').className = r.alliance === 'RED' ? 'on' : ''; $('alBLUE').className = r.alliance === 'BLUE' ? 'on' : '';
   ['UP', 'DOWN', 'AUTO'].forEach(function (h) { $('hv' + h).className = r.hive === h ? 'on' : ''; });
   setText('hal', r.alliance);

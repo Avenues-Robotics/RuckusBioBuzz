@@ -529,7 +529,7 @@ public class MechanismTuner extends OpMode {
             case "fly": case "flyPower": case "step": case "kick": case "ffSweep":
             case "turretPos": case "turretDeg": case "servoPos": case "gatePulse": case "intake": case "intakeTest":
             case "shoot": case "breakInStart": case "regAim": case "regSpinFit": case "motorPort":
-            case "scoopNudge": case "scoopTime": case "scoopMove": case "regFollow":
+            case "scoopNudge": case "scoopTime": case "scoopMove": case "regFollow": case "turretPark":
                 return true;
             default:
                 return false;
@@ -578,7 +578,7 @@ public class MechanismTuner extends OpMode {
         if (shootState != 0 && endsShoot(action)) {
             endShoot("interrupted by " + action);
         }
-        if (regAim && ("turretPos".equals(action) || "turretDeg".equals(action))) {
+        if (regAim && ("turretPos".equals(action) || "turretDeg".equals(action) || "turretPark".equals(action))) {
             regAim = false;
             regFollow = false;
         }
@@ -747,6 +747,24 @@ public class MechanismTuner extends OpMode {
                 }
                 message = "Turret position set.";
                 break;
+            case "turretPark": {
+                // TeleOp's relocalize park (Turret.setParked): every turret at Turret.RESET_POSE, clamped to its
+                // wiring limits, so nothing sticks out past the back in the corner. pos= sets RESET_POSE LIVE
+                // first (not restored on STOP, exported in group "turret").
+                if (c.get("pos") != null) {
+                    SystemConstants.Turret.RESET_POSE = clamp(num(c, "pos", SystemConstants.Turret.RESET_POSE), 0, 1);
+                }
+                double p = SystemConstants.Turret.RESET_POSE;
+                StringBuilder m = new StringBuilder("Turrets parked at RESET_POSE ").append(FlyRecorder.r(p, 3)).append(':');
+                for (TurretCal t : turrets) {
+                    if (t.servo == null) continue;
+                    t.setPosition(p, false);
+                    m.append(' ').append(t.name).append(' ').append(FlyRecorder.r(t.pos, 3))
+                            .append(Math.abs(t.pos - p) > 1e-6 ? " (held at its wiring limit)" : "");
+                }
+                message = m.append(". Aim off.").toString();
+                break;
+            }
             case "turretDeg":
                 for (TurretCal t : turretsFor(c)) {
                     t.setPosition(t.positionFor(num(c, "deg", 0)), false);
@@ -2861,6 +2879,7 @@ public class MechanismTuner extends OpMode {
         }
         sb.append("]}");
 
+        sb.append(",\"resetPose\":").append(SystemConstants.Turret.RESET_POSE);
         sb.append(",\"turrets\":[");
         for (int i = 0; i < turrets.length; i++) {
             TurretCal t = turrets[i];
@@ -3039,6 +3058,7 @@ public class MechanismTuner extends OpMode {
         out.add(new String[]{fw, "NECTAR_PIDF", pidfSource(wheels[1])});
         String tu = "turret";
         out.add(new String[]{tu, "POLLEN_TURRET_CENTER", FlyRecorder.r(turrets[0].center, 4)});
+        out.add(new String[]{tu, "RESET_POSE", trim(SystemConstants.Turret.RESET_POSE)});
         out.add(new String[]{tu, "NECTAR_TURRET_CENTER", FlyRecorder.r(turrets[1].center, 4)});
         out.add(new String[]{tu, "POLLEN_TURRET_REVERSED", Boolean.toString(turrets[0].reversed)});
         out.add(new String[]{tu, "NECTAR_TURRET_REVERSED", Boolean.toString(turrets[1].reversed)});

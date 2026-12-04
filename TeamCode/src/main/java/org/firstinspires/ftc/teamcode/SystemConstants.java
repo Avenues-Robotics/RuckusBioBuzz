@@ -316,19 +316,19 @@ public final class SystemConstants {
         // so each end can be tuned on its own and one alliance can be MIRRORED onto the other through the field
         // centre, (141.5 - x, 141.5 - y) - /tune Regression tab, "Hive points". UP = the end aimed at y >= HALF_Y.
         // Point mirroring swaps the ends: red UP <-> blue DOWN.
-        // 2026-12-04: operator-tuned on the robot (Dashboard values, screenshots; RED_UP_X 62 -> 53 in a second pass); was red 61,95 / 61,52 and blue
-        // 80,95 / 80,52. These are aim points, not measured hive positions. They are NOT mirrors of each other:
-        // red UP mirrored = (88.5, 62.5) vs blue DOWN (100, 49); red DOWN mirrored = (73.5, 99.5) vs blue UP (84, 100).
-        // Operator: relocalized before every tuning shot, and 53 shot better than 62 - so the red/blue asymmetry is
-        // not pose drift. Unexplained (turret offset / mount, or the field); not measured.
-        public static double RED_UP_X = 53;
-        public static double RED_UP_Y = 79;
-        public static double RED_DOWN_X = 68;
-        public static double RED_DOWN_Y = 42;
-        public static double BLUE_UP_X = 84;
-        public static double BLUE_UP_Y = 100;
-        public static double BLUE_DOWN_X = 100;
-        public static double BLUE_DOWN_Y = 49;
+        // 2026-12-04 (second session): RED tuned live on /tune/qual from the drawing centres (61,95 / 61,52) to
+        // UP (61, 85) / DOWN (61, 40) - operator: "worked really well". BLUE = red mirrored through the field centre
+        // (141.5 - x, 141.5 - y), which swaps the ends: blue UP = red DOWN mirrored, blue DOWN = red UP mirrored.
+        // Blue is NOT tested on the robot. Replaces the morning's Dashboard values (red 53,79 / 68,42, blue 84,100 /
+        // 100,49), which were not mirrors of each other.
+        public static double RED_UP_X = 61;
+        public static double RED_UP_Y = 85;
+        public static double RED_DOWN_X = 61;
+        public static double RED_DOWN_Y = 40;
+        public static double BLUE_UP_X = 80.5;
+        public static double BLUE_UP_Y = 101.5;
+        public static double BLUE_DOWN_X = 80.5;
+        public static double BLUE_DOWN_Y = 56.5;
         public static double HALF_Y = 71;
         /** The aimed hive end switches only this far past HALF_Y (in): a lead pose near the line flicked it. */
         public static double HALF_Y_HYSTERESIS_IN = 4;

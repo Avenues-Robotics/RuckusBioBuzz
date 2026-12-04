@@ -5,7 +5,7 @@ records data through the **Swerve Bring-Up** OpMode and its HTTP server. The sam
 same order, every session.
 
 **Precedence.** `CLAUDE.md` wins over this file. Rules 1, 2, 3, 6, 8 and 11 of `CLAUDE.md` §8,
-and the deploy gate in rule 5, are the safety and evidence floor, and nothing here overrides
+and the motion gate in rule 5, are the safety and evidence floor, and nothing here overrides
 them. This file is only the *how*. If the code disagrees with this file, the code wins: fix this
 file in the same commit.
 
@@ -20,18 +20,18 @@ controls it.
 
 | You (Claude) can | Only the operator can |
 |---|---|
-| `./gradlew :TeamCode:assembleDebug`, then install it (`adb install -r`, relaunch the RC activity) | Confirm the robot is placed safely before an OpMode that moves on START |
-| Read `/swerve/state` and pull `/swerve/rec.csv` | Power the robot and swap batteries |
-| Send `/swerve/cmd` commands, once the gates in §3 pass | Put the robot on or off blocks, strap it down |
+| Build, `adb install`, relaunch the app (§8, `CLAUDE.md` §10). This kills the OpMode | Power the robot and swap batteries |
+| Init + START `Swerve Bring-Up` / `Mechanism Tuner` with `ftcdash.py` | Put the robot on or off blocks, strap it down |
+| Read `/swerve/state` and pull `/swerve/rec.csv` | Turn pods by hand, mark box corners, confirm the floor is clear |
+| Send `/swerve/cmd` commands, once the gates in §3 pass | Reply "clear" before you start any OpMode that moves on START |
 | Stop motion: `robot.py stop`, and `robot.py estop` as a last resort | Install / start by hand when adb or the dashboard can't reach the hub |
-| Init + start OpModes with `ftcdash.py "<OpMode>"` (CLAUDE.md rule 5) | |
-| Write `FINDINGS.md`, `RUN_STATE.md`, commits | Turn pods by hand, mark box corners, confirm the floor is clear |
-| | Press **STOP** on the Driver Station. This is the real emergency stop |
+| Write `FINDINGS.md`, `RUN_STATE.md`, commits | Press **STOP** on the Driver Station. This is the real emergency stop |
 
 `tools/swervetune/ftcdash.py` is a WebSocket client that inits, starts and stops OpModes through FTC
-Dashboard. Since 2026-11-15 (CLAUDE.md rule 5) you install and start OpModes yourself - but never one
-that moves on START (an auto) without the operator confirming the robot is placed for it, and
-`robot.py estop` still uses it to stop.
+Dashboard (`python tools/swervetune/ftcdash.py "Swerve Bring-Up"`, `... status`, `... stop`). Use it
+freely for OpModes that idle until commanded. **Never** use it to start an auto, a Pedro tuner,
+`PreMatchSystemCheck` or anything else that moves on START until the operator has replied "clear"
+to a banner naming that OpMode (`CLAUDE.md` rule 5). `robot.py estop` uses it to stop.
 
 Never call `GET /swerve/restart`: it restarts the whole Robot Controller app. Never call
 `/swerve/config?write=1` or `?builtin=…`: they change the active hardware config. Both need the
@@ -83,9 +83,9 @@ python robot.py estop                      # STOP the OpMode via FTC Dashboard (
 | `check` exit code | Meaning | What you do |
 |---|---|---|
 | 0 | READY: live, started, pose ok, box armed, pose inside box | Proceed per §3 |
-| 2 | Unreachable | Network (§1), or the app is restarting after a deploy. Ask the operator |
-| 3 | `live=false` | OPS REQUEST: start `Swerve Bring-Up` |
-| 4 | INIT, not started | OPS REQUEST: press START. **Motion commands in INIT are dropped, and `/cmd` still says ok** |
+| 2 | Unreachable | Network (§1), or the app is restarting after a deploy. Poll `ftcdash.py status`, relaunch the app (§8) if needed, and ask the operator after two failures |
+| 3 | `live=false` | `python tools/swervetune/ftcdash.py "Swerve Bring-Up"` |
+| 4 | INIT, not started | Same command (it stops, inits and STARTs). **Motion commands in INIT are dropped, and `/cmd` still says ok** |
 | 5 | No pose | Pinpoint not reading. Stop and report; no translation is possible |
 | 6 | Box not armed, or pose outside it | OPS REQUEST: re-mark the box (§3.4) |
 | 7 | `robot.py` refused, or the OpMode reported a failure | Read the printed message |
@@ -443,13 +443,12 @@ Escalation ladder, fastest safe option first:
 1. `./gradlew :TeamCode:assembleDebug` must pass. Commit.
 2. Batch: a deploy is expensive, so put experiments behind runtime `/cmd` toggles so one install
    carries many A/B arms. Anything in `Constants.java` is compiled in, so changing it costs a deploy.
-3. `ftcdash.py stop` (saves the box witness), `adb -s 192.168.43.1:5555 install -r
-   TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`, relaunch
-   `com.qualcomm.ftcrobotcontroller/org.firstinspires.ftc.robotcontroller.internal.FtcRobotControllerActivity`,
-   wait for the dashboard, `ftcdash.py "Swerve Bring-Up"` (CLAUDE.md rule 5). Anything physical the
-   deploy needs (battery, placing the robot) goes in one OPS REQUEST; if the hub is unreachable, the
-   operator installs and starts it.
-4. Once it is running:
+3. Install and start it yourself (`CLAUDE.md` §10): `ftcdash.py stop` (saves the box witness) →
+   `adb connect` → `adb install -r` → `am start` → poll `ftcdash.py status` →
+   `ftcdash.py "Swerve Bring-Up"`. Read volts from `/state`. Anything physical the deploy needs
+   (battery, placing the robot, a box re-mark) goes in one OPS REQUEST; if the hub is unreachable,
+   or an install or launch fails twice, the operator installs and starts it.
+4. Once the OpMode is running:
    - `robot.py check`.
    - Read `box.valid` and `message`. The box may have reloaded, or been discarded by the frame
      check.

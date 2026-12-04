@@ -33,8 +33,9 @@ Shots are special: `mechtune.py shots` posts "Feed ONE POLLEN into the POLLEN tu
 i/n)" with `await=shot:pollen`, and the banner **closes itself** when the flywheel's dip detector
 sees the shot, so the operator never has to touch the laptop with a piece in hand.
 
-The notes board works with no OpMode running, so `ask "Start Mechanism Tuner and press START"`
-is how a session begins.
+A session begins with `python tools/swervetune/ftcdash.py "Mechanism Tuner"` (init + START, per
+`CLAUDE.md` rule 5). Spinning still needs `--confirmed-clear` (Safety, below). The notes board works with no OpMode
+running, so `ask` still works if the start fails.
 
 ## What the tool can and cannot see
 
@@ -136,7 +137,7 @@ is how a session begins.
    `mechtune.py export --only flywheel` (dry run, read the diff) → `--write` → `gradlew
    :TeamCode:assembleDebug` → commit **one value per commit** with the A/B output in the message
    (rule 11 authorship, no Co-Authored-By trailer). Log the session in `FINDINGS.md`.
-9. **Confirm what is installed.** After the operator deploys and restarts Mechanism Tuner, its
+9. **Confirm what is installed.** After you deploy and restart Mechanism Tuner (`CLAUDE.md` §10), its
    PIDF at init is the shipped static, so `mechtune.py state` must show the exported values. If it
    does not, the APK on the robot is not the commit you think.
 

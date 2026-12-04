@@ -57,9 +57,10 @@ Rules:
 
 ### Robot operations — also batched
 
-I am the hands. You cannot deploy, power the robot, put it on blocks, take it
-off blocks, or start an OpMode. Deploying restarts the app, kills the OpMode and
-the HTTP server, and needs me to restart `Swerve Bring-Up` on the Driver Station.
+I am the hands for anything physical: power, batteries, blocks, box corners.
+You deploy and start `Swerve Bring-Up` yourself (`CLAUDE.md` rule 5 and §10).
+Deploying restarts the app and kills the OpMode and the HTTP server, so a deploy
+still costs robot time even though it no longer needs me.
 
 **Deploys are the scarcest resource — make each one carry many experiments.**
 Ship every experimental change behind a **runtime toggle** drained through the
@@ -74,16 +75,15 @@ One deploy may carry ten toggles; each trial varies exactly one, and each trial
 record states the full toggle vector. If a build unlocks only one experiment,
 you have not batched — find the others first.
 
-**So do not ask for a deploy per change.** Queue code changes until you have a
-coherent batch, then post one **OPS REQUEST** block:
+**So do not deploy per change.** Queue code changes until you have a coherent
+batch, then deploy once. If the batch also needs something physical, post one
+**OPS REQUEST** block for it:
 
 ```
 OPS REQUEST 2
-1. adb install (build is green, commit 4f21a09)
-2. Put the robot on the FTC tiles
-3. Start Swerve Bring-Up on the Driver Station
-4. Reply "ready" + battery voltage
-While you do that I'll be: writing the cross-track plotting script.
+1. Put the robot on the FTC tiles
+2. Reply "ready"
+While you do that I'll be: deploying commit 4f21a09 and starting Swerve Bring-Up.
 ```
 
 Always say what you will work on while you wait, and actually do it. Before any

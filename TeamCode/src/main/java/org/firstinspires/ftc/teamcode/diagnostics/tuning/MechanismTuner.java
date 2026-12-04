@@ -143,10 +143,6 @@ public class MechanismTuner extends OpMode {
 
     private int[][] origMapPollen, origMapNectar;
     private int origXQuality, origYQuality, origOffPollen, origOffNectar;
-    /** SystemConstants.HivePosition, in this order (hivePoints / setHivePoints / the export). */
-    static final String[] HIVE_FIELDS = {"RED_UP_X", "RED_UP_Y", "RED_DOWN_X", "RED_DOWN_Y",
-            "BLUE_UP_X", "BLUE_UP_Y", "BLUE_DOWN_X", "BLUE_DOWN_Y"};
-    private double[] origHive;
     private Alliance alliance = Alliance.RED;
 
     // Shooting regression (Regression tab). The Pinpoint is read for the pose only - the drivetrain
@@ -159,6 +155,17 @@ public class MechanismTuner extends OpMode {
     private boolean regAim;
     private final boolean[] aimReachable = {true, true};
     private final RegressionSession reg = new RegressionSession();
+
+    // Qual page (/tune/qual, 2026-12-03). aimTrimDeg turns both turrets off the computed hive bearing
+    // (+ = counter-clockwise, the shooter's left) so the operator can sight the real hive; a recorded
+    // ray feeds HiveCal. regFollow keeps the pollen wheel at the regression velocity for the live
+    // distance, as TeleOp does: "fit" = the Regression fit, "live" = ShootingRegression's statics.
+    private double aimTrimDeg;
+    private boolean regFollow;
+    private String regFollowSrc = "live";
+    private final HiveCal hiveCal = new HiveCal();
+    /** SystemConstants.HivePosition at init (HiveCal.NAMES order), for hiveRevert. */
+    private final double[] origHive = new double[HiveCal.NAMES.length];
 
     private ColorSensor color;
     private DistanceSensor colorDistance;
@@ -248,6 +255,10 @@ public class MechanismTuner extends OpMode {
 
         servos[0] = new ServoCal("gate", "turretGate", "gate",
                 new String[]{"open", "openPos", "close", "closePos"});
+        // Seeded with the shipped gate positions (2026-12-03) so the shoot sequence runs without marking
+        // them first; marking again overrides, and unchanged values export as "unchanged".
+        servos[0].marks.put("open", SystemConstants.Gate.openPos);
+        servos[0].marks.put("close", SystemConstants.Gate.closePos);
         try {
             scoop = new Scoopula(hardwareMap);
         } catch (RuntimeException e) {
@@ -274,7 +285,6 @@ public class MechanismTuner extends OpMode {
         origYQuality = SystemConstants.Zone.yQuality;
         origOffPollen = SystemConstants.Zone.yOffsetPollen;
         origOffNectar = SystemConstants.Zone.yOffsetNectar;
-        origHive = hivePoints();
         try {
             intakeSys = new Intake(hardwareMap, alliance);
             intakeMotors[0] = hardwareMap.tryGet(DcMotorEx.class, "intakeLeft");
@@ -293,6 +303,7 @@ public class MechanismTuner extends OpMode {
             poseError = shortError(e);
         }
         reg.load();
+        System.arraycopy(hiveNow(), 0, origHive, 0, origHive.length);
 
         TuningHub.INSTANCE.clearCommands();
         TuningHub.INSTANCE.setRecorder(recorder);
@@ -348,7 +359,6 @@ public class MechanismTuner extends OpMode {
         SystemConstants.Zone.yQuality = origYQuality;
         SystemConstants.Zone.yOffsetPollen = origOffPollen;
         SystemConstants.Zone.yOffsetNectar = origOffNectar;
-        setHivePoints(origHive);
         TuningHub.INSTANCE.markStopped();
     }
 
@@ -383,6 +393,9 @@ public class MechanismTuner extends OpMode {
         }
         if (regAim) {
             aimTurrets();
+            if (regFollow) {
+                followRegression();
+            }
         }
 
         if (breakIn) {
@@ -516,7 +529,7 @@ public class MechanismTuner extends OpMode {
             case "fly": case "flyPower": case "step": case "kick": case "ffSweep":
             case "turretPos": case "turretDeg": case "servoPos": case "gatePulse": case "intake": case "intakeTest":
             case "shoot": case "breakInStart": case "regAim": case "regSpinFit": case "motorPort":
-            case "scoopNudge": case "scoopTime": case "scoopMove":
+            case "scoopNudge": case "scoopTime": case "scoopMove": case "regFollow":
                 return true;
             default:
                 return false;
@@ -567,6 +580,12 @@ public class MechanismTuner extends OpMode {
         }
         if (regAim && ("turretPos".equals(action) || "turretDeg".equals(action))) {
             regAim = false;
+            regFollow = false;
+        }
+        // A hand-set wheel command takes the pollen wheel back from the regression follower.
+        if (regFollow && ("fly".equals(action) || "flyPower".equals(action) || "flyOff".equals(action)
+                || "step".equals(action) || "ffSweep".equals(action) || "regSpinFit".equals(action))) {
+            regFollow = false;
         }
         try {
             dispatch(action, cmd);
@@ -905,10 +924,7 @@ public class MechanismTuner extends OpMode {
                 break;
             }
             case "alliance":
-                alliance = "BLUE".equalsIgnoreCase(c.get("side")) ? Alliance.BLUE : Alliance.RED;
-                if (intakeSys != null) {
-                    intakeSys.setAlliance(alliance);
-                }
+                setAlliance("BLUE".equalsIgnoreCase(c.get("side")) ? Alliance.BLUE : Alliance.RED);
                 message = "Alliance " + alliance + ".";
                 break;
             case "colorStream":
@@ -1059,30 +1075,22 @@ public class MechanismTuner extends OpMode {
                 break;
 
             // ---- shooting regression
-            // ---- hive points (SystemConstants.HivePosition): edit, or mirror one alliance onto the other
-            case "hivePoints": {
-                double[] v = hivePoints();
-                for (int i = 0; i < HIVE_FIELDS.length; i++) {
-                    v[i] = clamp(num(c, HIVE_FIELDS[i], v[i]), 0, SystemConstants.Zone.FIELD_SIZE);
-                }
-                setHivePoints(v);
-                message = "Hive points applied: " + hiveSummary() + " (tool only until exported)";
-                break;
-            }
+            // ---- hive points: mirror one alliance onto the other (Qual page)
             case "hiveMirror": {
                 // Point mirror through the field centre, as the field drawing and TeleOp's blue relocalize:
                 // (F - x, F - y). That swaps the ends: one alliance's UP becomes the other's DOWN.
                 boolean fromRed = !"BLUE".equalsIgnoreCase(c.get("from"));
                 double f = SystemConstants.Zone.FIELD_SIZE;
-                double[] v = hivePoints();
-                int src = fromRed ? 0 : 4, dst = fromRed ? 4 : 0;
-                v[dst] = r2(f - v[src + 2]);        // other UP   = mirror of this DOWN
-                v[dst + 1] = r2(f - v[src + 3]);
-                v[dst + 2] = r2(f - v[src]);        // other DOWN = mirror of this UP
-                v[dst + 3] = r2(f - v[src + 1]);
-                setHivePoints(v);
-                message = "Mirrored " + (fromRed ? "RED onto BLUE" : "BLUE onto RED") + ": " + hiveSummary()
-                        + " (tool only until exported)";
+                double[] before = hiveNow();
+                double[] v = hiveNow();
+                int src = fromRed ? 0 : 4, dst = fromRed ? 4 : 0;   // HiveCal.NAMES: RED_UP_X/Y, RED_DOWN_X/Y, BLUE_...
+                v[dst] = f - v[src + 2];        // other UP   = mirror of this DOWN
+                v[dst + 1] = f - v[src + 3];
+                v[dst + 2] = f - v[src];        // other DOWN = mirror of this UP
+                v[dst + 3] = f - v[src + 1];
+                setHive(v);
+                message = "Mirrored " + (fromRed ? "RED onto BLUE" : "BLUE onto RED") + " LIVE (stays after STOP until the"
+                        + " app restarts; export to keep): " + hiveText(hiveNow()) + " (was " + hiveText(before) + ").";
                 break;
             }
             case "regHive": {
@@ -1090,8 +1098,101 @@ public class MechanismTuner extends OpMode {
                 if (!h.equals("AUTO") && !h.equals("UP") && !h.equals("DOWN")) {
                     throw new IllegalArgumentException("hive= must be AUTO, UP or DOWN");
                 }
+                if (!h.equals(hive)) aimTrimDeg = 0;
                 hive = h;
                 message = "Aiming at the " + hive + " hive, alliance " + alliance + ".";
+                break;
+            }
+
+            // ---- Qual page: relocalize, aim trim, hive rays, regression follow / live apply
+            case "relocalize": {
+                // TeleOp's relocalize pose (TeleOp.relocalizePose): RELOCALIZE_X/Y/HEADING in the red
+                // corner, rotated 180 deg about the field centre for blue. Sets the alliance too.
+                if (localizer == null) throw new IllegalStateException("no Pinpoint: " + poseError);
+                boolean blue = "BLUE".equalsIgnoreCase(c.get("side"));
+                Pose p = relocalizePose(blue);
+                localizer.setPose(p);
+                pose = p;
+                setAlliance(blue ? Alliance.BLUE : Alliance.RED);
+                message = "Relocalized " + alliance + ": x " + FlyRecorder.r(p.x(), 2) + ", y "
+                        + FlyRecorder.r(p.y(), 2) + ", heading " + FlyRecorder.r(Math.toDegrees(p.heading()), 1)
+                        + " deg (TeleOp's RELOCALIZE pose).";
+                break;
+            }
+            case "aimTrim":
+                aimTrimDeg = clamp(c.containsKey("d") ? aimTrimDeg + num(c, "d", 0) : num(c, "deg", 0), -60, 60);
+                message = "Aim trim " + FlyRecorder.r(aimTrimDeg, 2) + " deg (+ = left)"
+                        + (regAim ? "." : " - turn Aim on to see it.");
+                break;
+            case "hiveRay": {
+                readPose();
+                if (pose == null) throw new IllegalStateException("no pose: " + poseError);
+                if (!regAim) throw new IllegalStateException("turn Aim on and sight the hive first");
+                if (!aimReachable[0]) throw new IllegalStateException("the pollen turret cannot reach that bearing (held at a limit)");
+                if ("AUTO".equals(hive)) throw new IllegalStateException("pick UP or DOWN (not AUTO) so the ray names its hive end");
+                Pose from = offsetPose(turrets[0].offset);
+                double[] a = aim(turrets[0]);
+                double bearing = from.heading() + a[1] + Math.toRadians(aimTrimDeg);
+                HiveCal.Ray r = hiveCal.add(alliance == Alliance.BLUE, "UP".equals(hive), from.x(), from.y(),
+                        bearing, aimTrimDeg, a[0]);
+                message = "Ray #" + r.id + " " + r.key() + " from (" + FlyRecorder.r(r.px, 1) + ", "
+                        + FlyRecorder.r(r.py, 1) + ") bearing " + FlyRecorder.r(Math.toDegrees(bearing), 1)
+                        + " deg, trim " + FlyRecorder.r(aimTrimDeg, 1) + ". " + hiveCal.size() + " ray(s).";
+                break;
+            }
+            case "hiveRayDelete":
+                message = hiveCal.delete((int) num(c, "id", -1)) ? "Ray deleted." : "No such ray.";
+                break;
+            case "hiveRayClear":
+                message = "Cleared " + hiveCal.clear() + " ray(s).";
+                break;
+            case "hiveApply": {
+                if (hiveCal.size() == 0) throw new IllegalStateException("no rays recorded");
+                double[] before = hiveNow();
+                double[] p = hiveCal.solve(before);
+                setHive(p);
+                aimTrimDeg = 0;
+                message = "Hive applied LIVE (stays after STOP until the app restarts; export to keep): "
+                        + hiveText(p) + " (was " + hiveText(before) + "). Trim reset to 0.";
+                break;
+            }
+            case "hiveSet": {
+                double[] p = hiveNow();
+                for (int i = 0; i < HiveCal.NAMES.length; i++) {
+                    p[i] = clamp(num(c, HiveCal.NAMES[i], p[i]), 0, SystemConstants.Zone.FIELD_SIZE);
+                }
+                setHive(p);
+                message = "Hive set LIVE: " + hiveText(p) + ".";
+                break;
+            }
+            case "hiveRevert":
+                setHive(origHive);
+                aimTrimDeg = 0;
+                message = "Hive back to the values at init: " + hiveText(origHive) + ".";
+                break;
+            case "regFollow":
+                regFollow = num(c, "on", 1) != 0;
+                if (c.get("src") != null) {
+                    regFollowSrc = "fit".equalsIgnoreCase(c.get("src")) ? "fit" : "live";
+                }
+                if (regFollow) {
+                    if (localizer == null) {
+                        regFollow = false;
+                        throw new IllegalStateException("no Pinpoint: " + poseError);
+                    }
+                    regAim = true;
+                }
+                message = regFollow ? "Pollen wheel follows the " + ("fit".equals(regFollowSrc)
+                        ? "Regression fit" : "live ShootingRegression") + " for the live distance; turrets aiming."
+                        : "Regression follow off (wheel holds its last target).";
+                break;
+            case "regLive": {
+                double[][] f = reg.savedFit(0);
+                if (f == null) throw new IllegalStateException("save the pollen fit first (regSave)");
+                ShootingRegression.POLLEN_COEFFS = f[0];
+                ShootingRegression.POLLEN_RANGE = f[1];
+                message = "Pollen fit applied LIVE to ShootingRegression (TeleOp uses it until the app restarts;"
+                        + " export to keep).";
                 break;
             }
             case "setPose": {
@@ -1109,6 +1210,7 @@ public class MechanismTuner extends OpMode {
                     regAim = false;
                     throw new IllegalStateException("no Pinpoint: " + poseError);
                 }
+                if (!regAim) regFollow = false;
                 message = regAim ? "Turrets tracking the " + hive + " hive (" + alliance + ")." : "Turret tracking off.";
                 break;
             case "regRecord": {
@@ -1285,6 +1387,7 @@ public class MechanismTuner extends OpMode {
     /** As stopMechanisms(), but leaves the intake (shipped logic / direction test) running when stopIntake is false. */
     private void stopMechanisms(boolean stopIntake) {
         regAim = false;
+        regFollow = false;
         if (shootState != 0) {
             endShoot("everything stopped");
         }
@@ -1500,7 +1603,16 @@ public class MechanismTuner extends OpMode {
         return new HiveTarget(up ? "UP" : "DOWN", HivePosition.target(alliance, up));
     }
 
-    private static double[] hivePoints() {
+
+    /** The pose shifted by a robot-frame {forward, left} offset, as PredictiveAiming.leadPose at rest. */
+    private Pose offsetPose(double[] offset) {
+        double c = Math.cos(pose.heading()), s = Math.sin(pose.heading());
+        return new Pose(pose.x() + offset[0] * c - offset[1] * s,
+                pose.y() + offset[0] * s + offset[1] * c, pose.heading());
+    }
+
+    /** SystemConstants.HivePosition in HiveCal.NAMES order. */
+    private static double[] hiveNow() {
         return new double[]{
                 SystemConstants.HivePosition.RED_UP_X, SystemConstants.HivePosition.RED_UP_Y,
                 SystemConstants.HivePosition.RED_DOWN_X, SystemConstants.HivePosition.RED_DOWN_Y,
@@ -1508,32 +1620,60 @@ public class MechanismTuner extends OpMode {
                 SystemConstants.HivePosition.BLUE_DOWN_X, SystemConstants.HivePosition.BLUE_DOWN_Y};
     }
 
-    private static void setHivePoints(double[] v) {
-        SystemConstants.HivePosition.RED_UP_X = v[0];
-        SystemConstants.HivePosition.RED_UP_Y = v[1];
-        SystemConstants.HivePosition.RED_DOWN_X = v[2];
-        SystemConstants.HivePosition.RED_DOWN_Y = v[3];
-        SystemConstants.HivePosition.BLUE_UP_X = v[4];
-        SystemConstants.HivePosition.BLUE_UP_Y = v[5];
-        SystemConstants.HivePosition.BLUE_DOWN_X = v[6];
-        SystemConstants.HivePosition.BLUE_DOWN_Y = v[7];
+    /** Writes the shipped statics live: TeleOp started after this run aims with them (until the app restarts). */
+    private static void setHive(double[] p) {
+        SystemConstants.HivePosition.RED_UP_X = round2(p[0]);
+        SystemConstants.HivePosition.RED_UP_Y = round2(p[1]);
+        SystemConstants.HivePosition.RED_DOWN_X = round2(p[2]);
+        SystemConstants.HivePosition.RED_DOWN_Y = round2(p[3]);
+        SystemConstants.HivePosition.BLUE_UP_X = round2(p[4]);
+        SystemConstants.HivePosition.BLUE_UP_Y = round2(p[5]);
+        SystemConstants.HivePosition.BLUE_DOWN_X = round2(p[6]);
+        SystemConstants.HivePosition.BLUE_DOWN_Y = round2(p[7]);
     }
 
-    private static double r2(double v) {
+    private static double round2(double v) {
         return Math.round(v * 100) / 100.0;
     }
 
-    private static String hiveSummary() {
-        double[] v = hivePoints();
-        return "red UP (" + trim(v[0]) + ", " + trim(v[1]) + ") DOWN (" + trim(v[2]) + ", " + trim(v[3])
-                + "), blue UP (" + trim(v[4]) + ", " + trim(v[5]) + ") DOWN (" + trim(v[6]) + ", " + trim(v[7]) + ")";
+    private static String hiveText(double[] p) {
+        return "red UP (" + FlyRecorder.r(p[0], 2) + ", " + FlyRecorder.r(p[1], 2) + ") DOWN (" + FlyRecorder.r(p[2], 2)
+                + ", " + FlyRecorder.r(p[3], 2) + "), blue UP (" + FlyRecorder.r(p[4], 2) + ", " + FlyRecorder.r(p[5], 2)
+                + ") DOWN (" + FlyRecorder.r(p[6], 2) + ", " + FlyRecorder.r(p[7], 2) + ")";
     }
 
-    /** The pose shifted by a robot-frame {forward, left} offset, as PredictiveAiming.leadPose at rest. */
-    private Pose offsetPose(double[] offset) {
-        double c = Math.cos(pose.heading()), s = Math.sin(pose.heading());
-        return new Pose(pose.x() + offset[0] * c - offset[1] * s,
-                pose.y() + offset[0] * s + offset[1] * c, pose.heading());
+    /** As TeleOp.relocalizePose(). */
+    private static Pose relocalizePose(boolean blue) {
+        double x = SystemConstants.TeleOp.RELOCALIZE_X;
+        double y = SystemConstants.TeleOp.RELOCALIZE_Y;
+        double h = Math.toRadians(SystemConstants.TeleOp.RELOCALIZE_HEADING_DEG);
+        if (blue) {
+            double field = SystemConstants.Zone.FIELD_SIZE;
+            h += Math.PI;
+            return new Pose(field - x, field - y, Math.atan2(Math.sin(h), Math.cos(h)));
+        }
+        return new Pose(x, y, Math.atan2(Math.sin(h), Math.cos(h)));
+    }
+
+    private void setAlliance(Alliance a) {
+        if (a != alliance) aimTrimDeg = 0;
+        alliance = a;
+        if (intakeSys != null) {
+            intakeSys.setAlliance(alliance);
+        }
+    }
+
+    /** Pollen wheel at the regression velocity for the live pivot-to-hive distance (regFollow). */
+    private void followRegression() {
+        Wheel w = wheels[0];
+        if (pose == null || w.motor == null) return;
+        double d = aim(turrets[0])[0];
+        double v = "fit".equals(regFollowSrc) ? reg.fitVelocity(0, d)
+                : ShootingRegression.evaluate(ShootingRegression.POLLEN_COEFFS, ShootingRegression.POLLEN_RANGE, d);
+        if (Double.isNaN(v) || v <= 0) return;
+        if (w.mode != MODE_VEL || Math.abs(v - w.target) >= 1) {
+            w.setVelocity(Math.rint(v));
+        }
     }
 
     /** {distance in, bearing rad relative to the robot heading} from this turret's pivot to the hive. */
@@ -1556,7 +1696,7 @@ public class MechanismTuner extends OpMode {
         for (int i = 0; i < turrets.length; i++) {
             TurretCal t = turrets[i];
             if (t.servo == null) continue;
-            double deg = Math.toDegrees(aim(t)[1]);
+            double deg = Math.toDegrees(aim(t)[1]) + aimTrimDeg;
             double lo = Math.min(t.min, t.max), hi = Math.max(t.min, t.max);
             double cur = Double.isNaN(t.pos) ? t.center : t.pos;
             double best = Double.NaN;
@@ -1604,6 +1744,13 @@ public class MechanismTuner extends OpMode {
         sb.append(",\"alliance\":\"").append(alliance)
                 .append("\",\"hive\":\"").append(hive)
                 .append("\",\"aim\":").append(regAim)
+                .append(",\"trimDeg\":").append(FlyRecorder.r(aimTrimDeg, 2))
+                .append(",\"follow\":").append(regFollow)
+                .append(",\"followSrc\":\"").append(regFollowSrc)
+                .append("\",\"liveCoeffs\":").append(Arrays.toString(ShootingRegression.POLLEN_COEFFS))
+                .append(",\"liveRange\":").append(Arrays.toString(ShootingRegression.POLLEN_RANGE))
+                .append(",\"hiveInit\":").append(Arrays.toString(origHive))
+                .append(",\"hiveCal\":").append(hiveCal.json(hiveNow()))
                 .append(",\"data\":").append(reg.json());
         return sb.append('}').toString();
     }
@@ -1618,16 +1765,20 @@ public class MechanismTuner extends OpMode {
      */
     private void startShoot(double pollenTps, double nectarTps, int count, boolean feed) {
         ServoCal g = servos[0];
-        if (wheels[0].motor == null || wheels[1].motor == null) {
-            message = "REFUSED shoot: both flywheels are needed (shooter.java waits on both).";
+        // With SystemConstants.Shooter.NECTAR_MOUNTED false the shipped shooter fires on the pollen wheel alone
+        // (Shooter.flywheelReady / nectarReady), so the tool does too (2026-12-03, Qual page).
+        boolean nectar = SystemConstants.Shooter.NECTAR_MOUNTED;
+        if (wheels[0].motor == null || (nectar && wheels[1].motor == null)) {
+            message = nectar ? "REFUSED shoot: both flywheels are needed (NECTAR_MOUNTED is true)."
+                    : "REFUSED shoot: the pollen flywheel is not found.";
             return;
         }
         if (g.servo == null || g.marks.get("open") == null || g.marks.get("close") == null) {
             message = "REFUSED shoot: mark the gate 'open' and 'close' first (Turrets & servos tab).";
             return;
         }
-        if (pollenTps <= 0 || nectarTps <= 0) {
-            message = "REFUSED shoot: both targets must be positive ticks/s (shooter.java needs target > 0).";
+        if (pollenTps <= 0 || (nectar && nectarTps <= 0)) {
+            message = "REFUSED shoot: targets must be positive ticks/s (shooter.java needs target > 0).";
             return;
         }
         if (feed && intakeSys == null) {
@@ -1638,7 +1789,9 @@ public class MechanismTuner extends OpMode {
             w.cancelTests();
         }
         wheels[0].setVelocity(pollenTps);
-        wheels[1].setVelocity(nectarTps);
+        if (nectar) {
+            wheels[1].setVelocity(nectarTps);
+        }
         g.setPosition(g.marks.get("close"));
         shootFeed = feed;
         if (feed) {
@@ -1658,13 +1811,14 @@ public class MechanismTuner extends OpMode {
     private void updateShoot(long now) {
         if (shootState == 0) return;
         Wheel p = wheels[0], n = wheels[1];
-        if (p.mode != MODE_VEL || n.mode != MODE_VEL || p.target <= 0 || n.target <= 0) {
+        boolean nectar = SystemConstants.Shooter.NECTAR_MOUNTED;
+        if (p.mode != MODE_VEL || p.target <= 0 || (nectar && (n.mode != MODE_VEL || n.target <= 0))) {
             endShoot("a flywheel left velocity mode");
             return;
         }
         ServoCal g = servos[0];
         if (shootState == 1) {
-            if (inBand(p, atSpeedFrac) && inBand(n, atSpeedFrac)) {
+            if (inBand(p, atSpeedFrac) && (!nectar || inBand(n, atSpeedFrac))) {
                 g.setPosition(g.marks.get("open"));
                 shootState = 2;
                 shootOpenNs = now;
@@ -1680,9 +1834,9 @@ public class MechanismTuner extends OpMode {
             return;
         }
         shootWorstP = Math.min(shootWorstP, 100 * (p.vel - p.target) / p.target);
-        shootWorstN = Math.min(shootWorstN, 100 * (n.vel - n.target) / n.target);
+        if (nectar) shootWorstN = Math.min(shootWorstN, 100 * (n.vel - n.target) / n.target);
         boolean byTime = (now - shootOpenNs) / 1e9 < minGateOpenS;
-        boolean byBand = inBand(p, holdFrac) && inBand(n, holdFrac);
+        boolean byBand = inBand(p, holdFrac) && (!nectar || inBand(n, holdFrac));
         if (byTime || byBand) {
             shootHeldByTime = byTime;
             return;
@@ -2699,13 +2853,6 @@ public class MechanismTuner extends OpMode {
         }
         sb.append(']');
 
-        sb.append(",\"hivePts\":{");
-        double[] hv = hivePoints();
-        for (int i = 0; i < HIVE_FIELDS.length; i++) {
-            sb.append(i > 0 ? "," : "").append('"').append(HIVE_FIELDS[i]).append("\":").append(hv[i]);
-        }
-        sb.append(",\"field\":").append(SystemConstants.Zone.FIELD_SIZE).append('}');
-
         sb.append(",\"scoop\":{\"ok\":").append(scoop != null)
                 .append(",\"error\":\"").append(TuningHub.esc(scoopError))
                 .append("\",\"mode\":\"").append(scoopMode)
@@ -2876,9 +3023,10 @@ public class MechanismTuner extends OpMode {
         out.add(new String[]{rg, "POLLEN_RANGE", reg.rangeSource(0), REGRESSION_FILE});
         out.add(new String[]{rg, "NECTAR_COEFFS", reg.coeffSource(1), REGRESSION_FILE});
         out.add(new String[]{rg, "NECTAR_RANGE", reg.rangeSource(1), REGRESSION_FILE});
-        double[] hv = hivePoints();
-        for (int i = 0; i < HIVE_FIELDS.length; i++) {
-            out.add(new String[]{"hive", HIVE_FIELDS[i], trim(hv[i])});
+        // Hive positions as they stand live (Qual page hiveApply / hiveSet / hiveMirror, or Dashboard).
+        double[] hv = hiveNow();
+        for (int i = 0; i < HiveCal.NAMES.length; i++) {
+            out.add(new String[]{"hive", HiveCal.NAMES[i], trim(hv[i])});
         }
         String sc = "scoopula";
         out.add(new String[]{sc, "SCOOP_DOWN_POWER", trim(SystemConstants.Scoopula.SCOOP_DOWN_POWER)});

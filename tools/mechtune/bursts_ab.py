@@ -11,15 +11,15 @@ Score per burst (velocity trace, target T):
   t_recover  first time below 0.95 T  ->  first time back at >= 0.98 T and staying there 0.3 s (s)
   area       integral of max(0, 0.98 T - v) dt over the burst (ticks/s * s) - speed lost, all balls
 """
-import json, os, random, subprocess, sys, time, csv, urllib.request
+import json, os, random, statistics, subprocess, sys, time, csv, urllib.parse, urllib.request
 
-REPO = "/Users/andres.alonso29/StudioProjects/RuckusBioBuzz"
+REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MT = os.path.join(REPO, "tools/mechtune/mechtune.py")
 RUNS = os.path.join(REPO, "tools/mechtune/runs")
-BASE = "http://192.168.43.1:8080/tune"
+BASE = "http://" + os.environ.get("MECHTUNE_HOST", "192.168.43.1:8080") + "/tune"
 TARGET = float(os.environ.get("TARGET", 1200))
 AUTO_CLOSE_S = float(os.environ.get("AUTO_CLOSE_S", 8))
-OUT = os.environ.get("OUT", "/private/tmp/claude-502/-Users-andres-alonso29-StudioProjects-RuckusBioBuzz/290a6c21-a58b-4b6d-a267-77d060512b67/scratchpad/bursts_ab.jsonl")
+OUT = os.environ.get("OUT", os.path.join(RUNS, "bursts_ab.jsonl"))
 
 
 def get(path, **q):
@@ -53,7 +53,16 @@ def score(path):
     for j in range(max(1, i0 - 5), len(v)):
         area += max(0.0, ok - v[j]) * (t[j] - t[j - 1])
     return {"dip_pct": round(100 * (1 - vmin / TARGET), 1), "t_recover": None if t_rec is None else round(t_rec, 3),
-            "area": round(area, 1), "fired": True, "volts_min": round(min(vo), 2) if vo else None}
+            "area": round(area, 1), "fired": True, "volts_min": round(min(vo), 2) if vo else None,
+            "hold_sd": hold_sd(t, v, t[i0])}
+
+
+def hold_sd(t, v, t_first):
+    """Chatter: velocity sd while holding after the burst (last 4 s .. last 1 s of the trace, at least 1.5 s
+    after the first dip, before the gate closes). Velocity reads in 20 ticks/s steps, so ~9 is the
+    quantisation floor (FINDINGS 2026-11-24). Added 2026-12-03."""
+    tail = [v[j] for j in range(len(v)) if t[-1] - 4.0 <= t[j] <= t[-1] - 1.0 and t[j] - t_first > 1.5]
+    return round(statistics.pstdev(tail), 1) if len(tail) > 10 else None
 
 
 def one(label, pidf):

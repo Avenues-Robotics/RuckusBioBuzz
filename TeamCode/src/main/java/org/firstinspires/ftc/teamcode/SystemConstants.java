@@ -308,10 +308,10 @@ public final class SystemConstants {
         // so each end can be tuned on its own and one alliance can be MIRRORED onto the other through the field
         // centre, (141.5 - x, 141.5 - y) - /tune Regression tab, "Hive points". UP = the end aimed at y >= HALF_Y.
         // Point mirroring swaps the ends: red UP <-> blue DOWN.
-        // 2026-12-04: operator-tuned on the robot (Dashboard values, screenshot); was red 61,95 / 61,52 and blue
+        // 2026-12-04: operator-tuned on the robot (Dashboard values, screenshots; RED_UP_X 62 -> 53 in a second pass); was red 61,95 / 61,52 and blue
         // 80,95 / 80,52. These are aim points, not measured hive positions. They are NOT mirrors of each other:
-        // red UP mirrored = (79.5, 62.5) vs blue DOWN (100, 49); red DOWN mirrored = (73.5, 99.5) vs blue UP (84, 100).
-        public static double RED_UP_X = 62;
+        // red UP mirrored = (88.5, 62.5) vs blue DOWN (100, 49); red DOWN mirrored = (73.5, 99.5) vs blue UP (84, 100).
+        public static double RED_UP_X = 53;
         public static double RED_UP_Y = 79;
         public static double RED_DOWN_X = 68;
         public static double RED_DOWN_Y = 42;

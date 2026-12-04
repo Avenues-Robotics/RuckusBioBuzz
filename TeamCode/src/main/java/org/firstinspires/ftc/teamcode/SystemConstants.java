@@ -142,6 +142,12 @@ public final class SystemConstants {
         // n=10/arm interleaved: speed lost 9.3 +/- 4.1 vs 19.3 +/- 5.4 (-10.1 [-14.6, -5.6], p=0.0002), worst dip
         // 6.2% vs 8.5% (-2.3 pts [-3.3, -1.4], p=0.0001), disturbed span n.s. (p=0.37); hold sd equal (9.4 / 9.2).
         // P 45 itself: 15% dip and ~1.5 s back to 98% after a burst with the heavier wheel.
+        // 2026-12-04 re-check after spacers were added to the shooter (operator): unchanged. ff sweep x3 at 13.3 V
+        // (0.35/0.45/0.55 x 6 s): F 14.15 cold, then 13.28 / 13.43 raw = ~14.0 at 12.6 V. 4-ball bursts at 1200,
+        // field tiles, 13.5 V resting (11.3-12.0 V min under load), n=4/arm interleaved, F 14.0 vs shipped 14.5:
+        // speed lost 11.6 +/- 3.1 vs 14.4 +/- 6.1 (-2.8 [-11.9, +6.3], p=0.45), worst dip 7.9 vs 8.4% (p=0.74),
+        // back to 98% 0.21 vs 0.27 s (-0.06 [-0.14, +0.02], p=0.12), hold sd 9.7 vs 9.5 (p=0.82). Not shown
+        // different, so not changed. Trace scores: tools/mechtune/runs/bursts_ab_2026-12-04.jsonl.
         public static PIDFCoefficients POLLEN_PIDF = new PIDFCoefficients(450, 0.1, 0, 14.5);
         public static PIDFCoefficients NECTAR_PIDF = new PIDFCoefficients(500, 0, 0, 11.7);
     }

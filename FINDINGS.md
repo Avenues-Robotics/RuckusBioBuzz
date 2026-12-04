@@ -2371,3 +2371,16 @@ DIAGNOSTIC tooling, nothing shipped changes. Changes that touch how the tool mea
   - 4 rays from 1 spot per corner recover it within 0.35 in.
   - LAMBDA is now 0.005, so the pull toward the start values is smaller still.
   - That is the solver only. There are no robot rays yet.
+
+## 2026-12-04 - pollen flywheel re-check after shooter spacers (Mechanism Tuner, field tiles)
+
+Operator added a couple of spacers to the shooter; asked for a re-tune. Battery 13.5 V resting, 11.3-12.0 V
+minimum under load during bursts. Shipped (450, 0.1, 0, 14.5).
+- ff sweep (0.35/0.45/0.55 x 6 s) x3 at 13.3 V: fFromFit 14.15 (cold wheel), 13.28, 13.43 (runs 2-3 within
+  1.1%). Raw ~13.36 at 13.3 V = ~14.0 at the 12.6 V compensation reference.
+- 4-ball bursts at 1200 ticks/s, bursts_ab.py, n=4/arm randomised interleaved, F 14.0 vs 14.5 (P 450 both):
+  speed lost 11.6 +/- 3.1 vs 14.4 +/- 6.1 (-2.8 [-11.9, +6.3], p=0.45); worst dip 7.9 vs 8.4% (p=0.74);
+  t back to 98% 0.21 vs 0.27 s (-0.06 [-0.14, +0.02], p=0.12); hold sd 9.7 vs 9.5 (p=0.82). Not shown
+  different: shipped kept. Shipped arm vs the 2026-11-24 confirmation (speed lost 9.3 +/- 4.1, dip 6.2%) is a
+  different session and battery, not a controlled comparison.
+- Scores: tools/mechtune/runs/bursts_ab_2026-12-04.jsonl, traces runs/burstSpacer-*.csv.

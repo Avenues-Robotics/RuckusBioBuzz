@@ -1,0 +1,117 @@
+{
+ "file": "/storage/emulated/0/FIRST/mechtune_regression.csv",
+ "fileError": "",
+ "maxDegree": 3,
+ "wheels": [
+  {
+   "name": "pollen",
+   "degree": 2,
+   "fit": {
+    "coeffs": [
+     983.9674299786235,
+     7.523122959742848,
+     -0.0584911931281598
+    ],
+    "n": 3,
+    "r2": 1.0,
+    "rmse": 6.644604216581891e-12,
+    "dmin": 30.750921533347565,
+    "dmax": 60.44657160269342,
+    "error": ""
+   },
+   "saved": {
+    "coeffs": [
+     983.967,
+     7.52312,
+     -0.0584912
+    ],
+    "range": [
+     30.8,
+     60.4
+    ]
+   },
+   "shipped": {
+    "coeffs": [
+     1121.37,
+     -0.571484,
+     0.0230568
+    ],
+    "range": [
+     43.3,
+     86.0
+    ]
+   }
+  },
+  {
+   "name": "nectar",
+   "degree": 1,
+   "fit": {
+    "coeffs": null,
+    "n": 0,
+    "r2": null,
+    "rmse": null,
+    "dmin": null,
+    "dmax": null,
+    "error": "need samples at 2 different distances (0.5 in apart) for degree 1; have 0"
+   },
+   "saved": null,
+   "shipped": {
+    "coeffs": [
+     0.0,
+     1.0
+    ],
+    "range": [
+     0.0,
+     1000.0
+    ]
+   }
+  }
+ ],
+ "samples": [
+  {
+   "id": 2,
+   "wheel": "pollen",
+   "dist": 30.75,
+   "vel": 1160.0,
+   "meas": 1160.0,
+   "resid": 0.0,
+   "x": 55.41,
+   "y": 15.02,
+   "h": 102.7,
+   "alliance": "RED",
+   "hive": "DOWN",
+   "volts": 11.67,
+   "t": 1796427494924
+  },
+  {
+   "id": 3,
+   "wheel": "pollen",
+   "dist": 43.28,
+   "vel": 1200.0,
+   "meas": 1220.0,
+   "resid": 0.0,
+   "x": 81.91,
+   "y": 11.65,
+   "h": 95.6,
+   "alliance": "RED",
+   "hive": "DOWN",
+   "volts": 11.61,
+   "t": 1796427524768
+  },
+  {
+   "id": 4,
+   "wheel": "pollen",
+   "dist": 60.45,
+   "vel": 1225.0,
+   "meas": 1220.0,
+   "resid": 0.0,
+   "x": 105.46,
+   "y": 12.33,
+   "h": 98.2,
+   "alliance": "RED",
+   "hive": "DOWN",
+   "volts": 11.76,
+   "t": 1796427588700
+  }
+ ]
+}

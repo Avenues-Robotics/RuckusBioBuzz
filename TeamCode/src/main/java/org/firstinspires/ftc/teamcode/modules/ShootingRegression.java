@@ -29,8 +29,12 @@ public class ShootingRegression {
     public static double[] NECTAR_COEFFS = {0, 1};
     /** {min, max} distance (inches) the fit was recorded over. */
     // 2026-11-30 (operator-supplied fit): was {1154.23, -1.56488, 0.0432406} over {30.5, 79.9} (2026-11-23).
-    public static double[] POLLEN_COEFFS = {1121.37, -0.571484, 0.0230568};
-    public static double[] POLLEN_RANGE = {43.3, 86};
+    // 2026-12-04 (after the flywheel spacers, F 14.0): degree 2 through n=3 samples, all RED DOWN, 11.6-11.8 V:
+    // 30.8 in 1160, 43.3 in 1200, 60.5 in 1225 ticks/s (tools/mechtune/runs/regression_samples_2026-12-04.json).
+    // 3 points fit a quadratic exactly, so R^2 = 1 says nothing about accuracy. Beyond 60.4 in the clamp holds
+    // 1225. Was {1121.37, -0.571484, 0.0230568} over {43.3, 86} (2026-11-30).
+    public static double[] POLLEN_COEFFS = {983.967, 7.52312, -0.0584912};
+    public static double[] POLLEN_RANGE = {30.8, 60.4};
     public static double[] NECTAR_RANGE = {0, 1000};
 
     private final Turret aiming;

@@ -266,11 +266,17 @@ public class TeleOp extends OpMode {
     }
 
     private void driver2() {
+        boolean gamepadT = gamepad2.y;
+        boolean gamepadD = gamepad2.a;
+        boolean gamepadL = gamepad2.x;
+        boolean gamepadR = gamepad2.b;
         boolean left = gamepad2.dpad_left, right = gamepad2.dpad_right;
         boolean up = gamepad2.dpad_up, down = gamepad2.dpad_down;
         boolean options = gamepad2.options || gamepad2.start;
         boolean share = gamepad2.share || gamepad2.back;
         Pose now = follower.pose();
+        Pose newPose = follower.pose();
+        double heading = Math.round(now.heading()/90)*90;
         if (left && !prevLeft) offsets.nudgeLateral(-1, shooterSystem.lastShotPose(), now, alliance);
         if (right && !prevRight) offsets.nudgeLateral(1, shooterSystem.lastShotPose(), now, alliance);
         if (up && !prevUp) offsets.nudgeSpeed(1);
@@ -281,6 +287,20 @@ public class TeleOp extends OpMode {
             gamepad1.rumbleBlips(lockForward ? 2 : 1);
             gamepad2.rumbleBlips(lockForward ? 2 : 1);
         }
+        if(gamepadD){
+            newPose = new Pose(alliance == Alliance.BLUE? SystemConstants.TeleOp.RELOCALIZE_X:SystemConstants.Zone.fieldx - SystemConstants.TeleOp.RELOCALIZE_X ,now.y(),heading);
+        }
+        if(gamepadT){
+            newPose = new Pose(alliance == Alliance.BLUE? SystemConstants.Zone.fieldx - SystemConstants.TeleOp.RELOCALIZE_X  :SystemConstants.TeleOp.RELOCALIZE_X ,now.y(),heading);
+        }
+        if(gamepadL){
+            newPose = new Pose(now.x(), alliance == Alliance.BLUE? SystemConstants.Zone.fieldy - SystemConstants.TeleOp.RELOCALIZE_X :SystemConstants.TeleOp.RELOCALIZE_X,heading);
+        }
+        if(gamepadL){
+            newPose = new Pose(now.x(), alliance == Alliance.BLUE? SystemConstants.TeleOp.RELOCALIZE_X:SystemConstants.Zone.fieldy - SystemConstants.TeleOp.RELOCALIZE_X ,heading);
+        }
+        follower.setPose(newPose);
+
         prevLeft = left;
         prevRight = right;
         prevUp = up;

@@ -340,8 +340,8 @@ public final class SystemConstants {
         public static double FIELD_SIZE = 141.5;
         public static double ROBOT_LENGTH = 18;
         public static double ROBOT_WIDTH = 18;
-        public static double fieldx = 141.5;
-        public static double fieldy = 141.5;
+        public static double fieldx = 144;
+        public static double fieldy = 144;
         public static int yOffsetNectar = 0;
         public static int yOffsetPollen = 0;
         public static int xQuality = 10;

@@ -87,7 +87,10 @@ public class Constants {
     public static final double translationalKD = 0.0;
 
     // Localizer (Pinpoint), inches
-    public static final double pinpointXPodOffset = -2.84;
+    // X pod = the forward/backward pod (cables swapped 2026-11-14). goBILDA setOffsets: xOffset = how far the X pod
+    // sits sideways from the tracking centre, LEFT positive. 2026-12-04: operator moved it one hole (8 mm =
+    // 0.315 in) to the robot's RIGHT for more ground compression: -2.84 -> -3.155. Not re-validated on the robot.
+    public static final double pinpointXPodOffset = -3.155;
     public static final double pinpointYPodOffset = -5.988;
     public static final boolean pinpointXPodReversed = false;
     public static final boolean pinpointYPodReversed = false;

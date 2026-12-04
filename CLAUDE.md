@@ -291,7 +291,7 @@ Swerve.epsilonTaper = true;  Swerve.demandSlewDegPerSec = 300;   // was 214, siz
 //   (applySteeringStatics) - 2026-11-15 TeleOp steering, FINDINGS. The old "0.24 vs 0.50 n.s." was not a
 //   driving test: on a stick circle 0.24 stalls a rolling pod into a staircase (~25 wheel reversals/lap).
 // Calibration 2026-11-14: podZeroDeg trimmed -3.9 deg (crab +0.6 deg); Pinpoint X/Y cables swapped,
-// pinpointXPodReversed false, offsets -2.84 / -5.988 (scale = tape).
+// pinpointXPodReversed false, offsets -2.84 / -5.988 (scale = tape). 2026-12-04: X pod moved 8 mm right -> -3.155.
 ```
 
 - **Do not tune `kF`.** `CoaxialPod` feeds the PIDF a *sign*, not an error, so

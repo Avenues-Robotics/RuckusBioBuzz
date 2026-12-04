@@ -299,7 +299,7 @@ function render() {
   var hdx = r.hiveX - r.x, hdy = r.hiveY - r.y, beside = Math.abs(hdx) >= Math.abs(hdy);
   var off = Math.atan2(beside ? Math.abs(hdy) : Math.abs(hdx), beside ? Math.abs(hdx) : Math.abs(hdy)) * 180 / Math.PI;
   setText('hDelta', r.poseOk ? 'dx ' + f(hdx, 1) + ', dy ' + f(hdy, 1) + ' in' : '-');
-  $('hMode').innerHTML = !r.poseOk ? '-' : (beside ? 'BESIDE: adjust <span class="good">Y</span>' : 'IN FRONT: adjust <span class="good">X</span>')
+  $('hMode').innerHTML = !r.poseOk ? '-' : r.hive === 'AUTO' ? '<span class="warn">pick UP or DOWN to adjust</span>' : (beside ? 'BESIDE: adjust <span class="good">Y</span>' : 'IN FRONT: adjust <span class="good">X</span>')
       + ' <span class="muted">(' + f(off, 0) + '° off ' + (beside ? 'level' : 'straight') + (off > 20 ? ', both move the aim' : '') + ')</span>';
   [1, 2, 3, 4].forEach(function (k) {
     $('ny' + k).className = r.poseOk && beside ? 'go' : ''; $('nx' + k).className = r.poseOk && !beside ? 'go' : '';

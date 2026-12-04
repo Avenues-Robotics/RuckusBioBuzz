@@ -1169,6 +1169,9 @@ public class MechanismTuner extends OpMode {
             // operator moves that end's X or Y until the shooter points at the real hive. Beside the end (firing
             // along x) only Y moves the aim; in front of it (firing along y) only X does.
             case "hiveNudge": {
+                if ("AUTO".equals(hive)) {
+                    throw new IllegalStateException("pick UP or DOWN (not AUTO): in AUTO the end being edited flips as the robot crosses HALF_Y");
+                }
                 HiveTarget h = hiveFor();
                 int xi = 2 * ((alliance == Alliance.BLUE ? 2 : 0) + ("UP".equals(h.name) ? 0 : 1));
                 String axis = c.get("axis") == null ? "" : c.get("axis").toUpperCase(java.util.Locale.US);
@@ -1186,6 +1189,9 @@ public class MechanismTuner extends OpMode {
                 break;
             }
             case "hiveFromOne": {
+                if ("AUTO".equals(hive)) {
+                    throw new IllegalStateException("pick UP or DOWN (not AUTO): in AUTO the end being edited flips as the robot crosses HALF_Y");
+                }
                 // The targeted end -> all four: this hive's other end = same x, y -/+ span (span = this alliance's
                 // current UP_Y - DOWN_Y unless given), then the other alliance = point mirror (F - x, F - y),
                 // which swaps the ends, as hiveMirror.

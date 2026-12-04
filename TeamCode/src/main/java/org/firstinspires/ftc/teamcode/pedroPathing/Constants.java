@@ -91,6 +91,9 @@ public class Constants {
     // sits sideways from the tracking centre, LEFT positive. 2026-12-04: operator moved it one hole (8 mm =
     // 0.315 in) to the robot's RIGHT for more ground compression: -2.84 -> -3.155. Not re-validated on the robot.
     public static final double pinpointXPodOffset = -3.155;
+    // Y pod = the horizontal (strafe) pod. yOffset = how far FORWARD of the tracking centre it sits (forward
+    // positive); its sideways position does not enter. 2026-12-04: operator moved it 8 mm to the right too -
+    // a sideways move, so this value is unchanged.
     public static final double pinpointYPodOffset = -5.988;
     public static final boolean pinpointXPodReversed = false;
     public static final boolean pinpointYPodReversed = false;

@@ -311,6 +311,8 @@ public final class SystemConstants {
         // 2026-12-04: operator-tuned on the robot (Dashboard values, screenshots; RED_UP_X 62 -> 53 in a second pass); was red 61,95 / 61,52 and blue
         // 80,95 / 80,52. These are aim points, not measured hive positions. They are NOT mirrors of each other:
         // red UP mirrored = (88.5, 62.5) vs blue DOWN (100, 49); red DOWN mirrored = (73.5, 99.5) vs blue UP (84, 100).
+        // Operator: relocalized before every tuning shot, and 53 shot better than 62 - so the red/blue asymmetry is
+        // not pose drift. Unexplained (turret offset / mount, or the field); not measured.
         public static double RED_UP_X = 53;
         public static double RED_UP_Y = 79;
         public static double RED_DOWN_X = 68;

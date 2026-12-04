@@ -129,6 +129,11 @@ final class RegressionSession {
         changed(wheel);
     }
 
+    /** The fit saved for export as {coeffs, range} (copies), or null when none is saved. */
+    synchronized double[][] savedFit(int wheel) {
+        return saved[wheel] == null ? null : new double[][]{saved[wheel][0].clone(), saved[wheel][1].clone()};
+    }
+
     synchronized Fit fit(int wheel) {
         return fits[wheel];
     }

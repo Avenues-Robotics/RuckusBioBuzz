@@ -38,6 +38,7 @@ public class TuningWebApp {
 
     private static volatile String cachedPage;
     private static volatile String cachedNotifyJs;
+    private static volatile String cachedQualPage;
 
     private TuningWebApp() {
     }
@@ -51,6 +52,15 @@ public class TuningWebApp {
                     String body = cachedPage == null ? (cachedPage = load("tuning.html")) : cachedPage;
                     return text("text/html", body == null
                             ? "<h1>tuning.html was not bundled into the APK</h1>" : body);
+                }
+            };
+            // One-day qualifier page (2026-12-03): PIDF, relocalize + hive calibration, regression, test loop.
+            WebHandler qual = new WebHandler() {
+                @Override
+                public NanoHTTPD.Response getResponse(NanoHTTPD.IHTTPSession session) {
+                    String body = cachedQualPage == null ? (cachedQualPage = load("qual.html")) : cachedQualPage;
+                    return text("text/html", body == null
+                            ? "<h1>qual.html was not bundled into the APK</h1>" : body);
                 }
             };
             WebHandler notifyJs = new WebHandler() {
@@ -174,6 +184,8 @@ public class TuningWebApp {
             manager.register("/tune", page);
             manager.register("/tune/", page);
             manager.register("/tune/notify.js", notifyJs);
+            manager.register("/tune/qual", qual);
+            manager.register("/qual", qual);
             manager.register("/tune/state", state);
             manager.register("/tune/cmd", cmd);
             manager.register("/tune/notify", notify);

@@ -2351,3 +2351,23 @@ path-2 segment cap is now hand-wired in RedSoloAuto chain1 too (mirror geometry)
 Path 2 (x > 121 -> corner), cap none / 0.4 / 0.3 (runs 16 / 17 / 18): 0.76 / 0.67 / 1.10 s; start -> corner
 1.72 / 1.76 / 2.27 s; min speed 10.2 / 14.1 / 7.3 in/s; pod |err| median 23 / 13 / 13 deg, p90 65 / 31 / 44;
 heading err median 26 / 10 / 15 deg. 0.3 is slower with no tracking gain over 0.4. Path 3 2.9 s (step log).
+
+## 2026-12-03 — Mechanism Tuner: Qual page (/tune/qual), tool changes (rule 9)
+
+DIAGNOSTIC tooling, nothing shipped changes. Changes that touch how the tool measures or behaves:
+
+- **Shoot sequence fires on the pollen wheel alone when `SystemConstants.Shooter.NECTAR_MOUNTED` is false.** Before this it refused unless both
+  flywheels existed and both targets were > 0, and it waited for both wheels to be in the entry/hold bands. Pollen-only gate windows are
+  now possible; `nWorstPct` stays 0 in those windows. No earlier gate-window data is invalidated, because a two-wheel run still behaves as before.
+- **The gate's `open`/`close` marks start at the shipped `SystemConstants.Gate.openPos/closePos`.** Before this they started unmarked and the shoot
+  sequence refused. Export shows them as unchanged unless re-marked.
+- **Turret aim trim (`aimTrim`)** is added to the Regression aim of both turrets. It resets to 0 when the alliance or the hive changes and after `hiveApply`.
+  Regression samples recorded with a non-zero trim keep the trimmed turret direction, but the distance is still pivot-to-hive-estimate.
+- **Hive and regression values can be applied LIVE** (`hiveApply`/`hiveSet`/`hiveRevert`, `regLive`) and are deliberately NOT restored on STOP.
+  A TeleOp started afterwards in the same app session aims and spins with them. A Mechanism Tuner started after that reads them as its
+  "in the code" (init) values. That is only true until the app restarts; export to ship them.
+- Hive solver (`HiveCal`) host check with synthetic rays (truth 58 / 84 / 92 / 49, start 61 / 80 / 95 / 52):
+  - 8 exact rays from 2 spots per corner recover the truth within 0.21 in at LAMBDA 0.02.
+  - 4 rays from 1 spot per corner recover it within 0.35 in.
+  - LAMBDA is now 0.005, so the pull toward the start values is smaller still.
+  - That is the solver only. There are no robot rays yet.

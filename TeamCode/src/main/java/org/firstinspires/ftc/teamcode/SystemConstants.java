@@ -15,7 +15,7 @@ public final class SystemConstants {
         // your own alliance wall (red +x, blue -x), whichever way the robot faces - using the odometry heading.
         // Right after an auto or a corner relocalize that frame is exact; otherwise point the robot away from the
         // drivers and press driver 1 OPTIONS to re-zero it (drive frame only - odometry and aim are untouched).
-        // false = robot-centric (stick forward = the robot's front), the behaviour before 2026-11-15.
+        // false = robot-centric (stick forward = the robot's front). ON since 2026-12-03 (operator).
         public static boolean FIELD_CENTRIC = false;
         // Driver 2 aim corrections (helpers/AimOffsets): one d-pad left/right press moves the aim point this far
         // sideways (in, coach's perspective, judged from the last shot); one up/down press adds this to the

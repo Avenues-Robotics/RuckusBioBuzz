@@ -89,17 +89,17 @@ public class TeleOp extends OpMode {
 
     @Override
     public void init_loop() {
-        // Driver 2 picks the alliance (operator 2026-12-02; was driver 1).
-        if (gamepad2.x) alliance = Alliance.BLUE;
-        if (gamepad2.b) alliance = Alliance.RED;
+        // Either driver picks the alliance (operator 2026-12-03; D2 only since 2026-12-02).
+        if (gamepad1.x || gamepad2.x) alliance = Alliance.BLUE;   // either driver picks at init (2026-12-03)
+        if (gamepad1.b || gamepad2.b) alliance = Alliance.RED;
         if (pinpointGuard.update()) {
             restorePose();
         }
         out.addData("pinpoint", pinpointGuard.status());
-        out.addData("alliance (D2: X blue, B red)", alliance);
+        out.addData("alliance (D1 or D2: X blue, B red)", alliance);
         // Controls 2026-12-02 (operator). The SCUF's right back paddle must be programmed to Y / TRIANGLE: a paddle
         // reports as whatever button it is mapped to, the SDK never sees a "paddle". SHARE / BACK still works too.
-        out.addData("D1", "LT intake, LB reverse intake, RT force shoot, RB scoopula, hold right paddle (Y) = "
+        out.addData("D1", "LT intake, LB reverse intake, RT shoot (gate opens at wheel speed), RB scoopula, hold right paddle (Y) = "
                 + "relocalize, OPTIONS = field-centric re-zero ("
                 + (SystemConstants.TeleOp.FIELD_CENTRIC ? "field" : "robot") + "-centric now)");
         out.addData("D2", "d-pad aim L/R + speed U/D, OPTIONS shooter lock, SHARE clear");
@@ -185,7 +185,6 @@ public class TeleOp extends OpMode {
 
     private void updateMechanisms() {
         shooterSystem.setLockForward(lockForward);
-        shooterSystem.setZoneAutoShoot(!lockForward);
         shooterSystem.setAimOffsets(offsets.goalDx(), offsets.goalDy(), offsets.speedOffset());
         shooterSystem.setManualShoot(gamepad1.right_trigger > 0.5);
         shooterSystem.update();
@@ -209,7 +208,7 @@ public class TeleOp extends OpMode {
                 : "robot-centric");
         out.addData("mode", lockForward
                 ? "SHOOTER LOCK - turret forward, heading aims, no zone (D2 OPTIONS)"
-                : "turret tracking, auto-shoot in zone");
+                : "turret tracking, RT shoots (no in-zone auto-shoot)");
         out.addData("heading hold", !SystemConstants.TeleOp.HEADING_HOLD ? "OFF"
                 : Double.isNaN(holdTargetRad) ? "idle" : String.format(java.util.Locale.US, "holding %.1f deg",
                         Math.toDegrees(holdTargetRad)));

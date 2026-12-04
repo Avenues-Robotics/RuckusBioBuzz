@@ -21,16 +21,14 @@ public class Shooter {
     private final HivePosition hivePosition;
     private Gate shooterGate;
 
-    /** Shoot by itself this loop: an auto's Shoot event, or TeleOp in the zone (zoneAutoShoot, not locked). */
+    /** Shoot by itself this loop: an auto's Shoot event (forceZone) only. TeleOp never auto-fires. */
     private boolean autoFire;
     private boolean forceZone;
-    /** TeleOp only: fire by itself when the robot is in the zone map. Autos never set it - they fire on events. */
-    private boolean zoneAutoShoot;
     /** TeleOp shooter lock: turrets straight ahead, no zone logic, the flywheel always at full target. */
     private boolean lockForward;
     /** Robot pose when the gate last opened - driver 2's aim corrections are judged from it (AimOffsets). */
     private Pose lastShotPose;
-    /** Driver override (TeleOp right trigger): shoot now, whatever zone / aim / wheel speed say. */
+    /** TeleOp right trigger: spin to the regression target, open the gate once at speed (no zone / aim check). */
     private boolean manualShoot;
     private final PredictiveAiming predictiveAiming;
 
@@ -69,11 +67,6 @@ public class Shooter {
         manualShoot = shoot;
     }
 
-    /** TeleOp: fire automatically in the zone (the autos leave this false and fire on their Shoot events). */
-    public void setZoneAutoShoot(boolean on) {
-        zoneAutoShoot = on;
-    }
-
     /** TeleOp shooter lock: turrets straight ahead, zone logic off, flywheel always at full target. */
     public void setLockForward(boolean lock) {
         lockForward = lock;
@@ -105,11 +98,11 @@ public class Shooter {
     }
 
     public void update() {
-        boolean zoneIn = zone.inZone(predictiveAiming.predictPose());
-        autoFire = forceZone || (zoneAutoShoot && !lockForward && zoneIn);
-        // Full speed whenever a shot may come: automatic, the driver's trigger, the zone (pre-spin, unchanged for
-        // the autos), and all of lock mode - there is no zone there, the driver fires when the robot faces the goal.
-        flywheel.update(autoFire || manualShoot || zoneIn || lockForward);
+        // Automatic shots are the autos' Shoot events ONLY. TeleOp's in-zone auto-shoot was removed 2026-12-03
+        // (operator): TeleOp shoots on driver 1's RT alone (manualShoot). A hard-coded autoFire = false (dd8bf54a)
+        // also shut the autos' gate - every Shoot step would have timed out - so it is forceZone, not false.
+        autoFire = forceZone;
+        flywheel.update();   // always at the regression target since 513e0ef5 (Flywheel.update() lost its idle arg)
         states before = state;
 
         switch (state) {
@@ -129,8 +122,18 @@ public class Shooter {
                 if (aiming.unwinding()) {
                     state = states.RESET;
                 } else if (manualShoot) {
-                    if (state != states.SHOOT) shootTimer.reset();
-                    state = states.SHOOT;
+                    // TeleOp RT (2026-12-03): wait for the flywheel(s) to reach the regression target, then open
+                    // the gate. Speed only - no zone or aim check. Once open, hold it like an automatic shot
+                    // (MIN_GATE_OPEN_S, then the wider HOLD band) so a ball's speed dip does not shut it mid-shot.
+                    if (state == states.SHOOT) {
+                        if (shootTimer.seconds() >= SystemConstants.Shooter.MIN_GATE_OPEN_S
+                                && !flywheelReady(SystemConstants.Shooter.HOLD_SPEED_FRACTION)) {
+                            state = states.TRACK;
+                        }
+                    } else if (flywheelReady(SystemConstants.Flywheel.AT_SPEED_FRACTION)) {
+                        state = states.SHOOT;
+                        shootTimer.reset();
+                    }
                 } else if (state == states.SHOOT) {
                     // A ball hitting the wheel dips its speed past the 5% entry band. Re-checking
                     // the entry condition here closed the gate on that ball and handed the intake
@@ -158,6 +161,12 @@ public class Shooter {
         }
     }
 
+    /** Flywheel(s) within speedFraction of the regression target; nectar only when NECTAR_MOUNTED. No aim check. */
+    private boolean flywheelReady(double speedFraction) {
+        return flywheel.atSpeedPollen(speedFraction)
+                && (!SystemConstants.Shooter.NECTAR_MOUNTED || flywheel.atSpeedNectar(speedFraction));
+    }
+
     private boolean pollenReady(double speedFraction) {
         return aiming.pollenAimed() && flywheel.atSpeedPollen(speedFraction);
     }
@@ -165,8 +174,7 @@ public class Shooter {
     /**
      * Nectar side aimed and at speed. With SystemConstants.Shooter.NECTAR_MOUNTED false the nectar side is not
      * there and counts as ready, so automatic shots go on the pollen side alone. WHEN a shot may be automatic is
-     * autoFire: an auto's Shoot event (forceZone), or TeleOp in the zone (zoneAutoShoot, not locked). Until
-     * 2026-11-15 this returned forceZone instead, which kept TeleOp's in-zone shot shut.
+     * autoFire: an auto's Shoot event (forceZone) - TeleOp's in-zone shot was removed 2026-12-03.
      */
     private boolean nectarReady(double speedFraction) {
         if (!SystemConstants.Shooter.NECTAR_MOUNTED) {

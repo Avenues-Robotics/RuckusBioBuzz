@@ -321,13 +321,16 @@ public final class SystemConstants {
         // (141.5 - x, 141.5 - y), which swaps the ends: blue UP = red DOWN mirrored, blue DOWN = red UP mirrored.
         // Blue is NOT tested on the robot. Replaces the morning's Dashboard values (red 53,79 / 68,42, blue 84,100 /
         // 100,49), which were not mirrors of each other.
+        // 2026-12-04 (later, operator "save everything" off /tune/qual live values): RED_DOWN_X 61 -> 56,
+        // BLUE_UP_X 80.5 -> 75, BLUE_DOWN_X 80.5 -> 90 - set by hand, so BLUE is no longer red's mirror
+        // (mirror would be UP 85.5 / DOWN 80.5). Blue still untested on the robot as far as this file knows.
         public static double RED_UP_X = 61;
         public static double RED_UP_Y = 85;
-        public static double RED_DOWN_X = 61;
+        public static double RED_DOWN_X = 56;
         public static double RED_DOWN_Y = 40;
-        public static double BLUE_UP_X = 80.5;
+        public static double BLUE_UP_X = 75;
         public static double BLUE_UP_Y = 101.5;
-        public static double BLUE_DOWN_X = 80.5;
+        public static double BLUE_DOWN_X = 90;
         public static double BLUE_DOWN_Y = 56.5;
         public static double HALF_Y = 71;
         /** The aimed hive end switches only this far past HALF_Y (in): a lead pose near the line flicked it. */

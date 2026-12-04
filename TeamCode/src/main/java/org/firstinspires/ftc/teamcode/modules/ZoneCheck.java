@@ -36,7 +36,7 @@ public class ZoneCheck {
         if (cell(xQuadrant, yQuadrant)) {
             return true;
         }
-        // The hive has two ends (HivePosition UP_POS / DOWN_POS) and the turret aims at the near one, so the zone
+        // The hive has two ends (HivePosition UP / DOWN) and the turret aims at the near one, so the zone
         // painted at the audience end also holds, flipped top-to-bottom, at the far end (operator 2026-12-03: "far
         // half has no zone"). getZone() keeps reporting the unflipped cell.
         return SystemConstants.Zone.MIRROR_FAR_HALF

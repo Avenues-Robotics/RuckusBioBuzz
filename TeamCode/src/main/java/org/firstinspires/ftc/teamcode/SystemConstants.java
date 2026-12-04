@@ -294,15 +294,23 @@ public final class SystemConstants {
         // x = centre of each alliance's HIVE cells, measured 2026-11-20 off the field drawing (Pedro's
         // biobuzz.webp, 0.13 in/px, the image field/biobuzz_field.json was measured from): red cells span
         // x 47.8-67.7, blue 73.9-93.8, symmetric about the field centre. 45 / 72 (2026-11-18) were the red
-        // rail and the gap between halves. UP_POS / DOWN_POS are shared by both alliances, but the drawing
+        // rail and the gap between halves. UP_POS / DOWN_POS were shared by both alliances, but the drawing
         // is point-symmetric: red's cells span y 51.9-95.4, blue's 46.2-89.6 (see FINDINGS 2026-11-20).
         // xred 64 / xblue 92 since 2026-11-23 (operator, TeleOp-tested on red). 92 is not red's mirror (141.5 - 64
         // = 77.5), and the blue auto missed to +x at BOTH ends (shooter's left near the start wall, right at the
         // audience end - runs 5-7, 2026-11-24): the aim x was too large. Operator: back to the measured centre.
-        public static double xred = 61;
-        public static double xblue = 80;
-        public static double UP_POS = 95;
-        public static double DOWN_POS = 52;
+        // 2026-12-03: one (x, y) per hive end and alliance (was xred 61 / xblue 80 / UP_POS 95 / DOWN_POS 52 shared),
+        // so each end can be tuned on its own and one alliance can be MIRRORED onto the other through the field
+        // centre, (141.5 - x, 141.5 - y) - /tune Regression tab, "Hive points". UP = the end aimed at y >= HALF_Y.
+        // Point mirroring swaps the ends: red UP <-> blue DOWN. Values below = the old ones, behaviour unchanged.
+        public static double RED_UP_X = 61;
+        public static double RED_UP_Y = 95;
+        public static double RED_DOWN_X = 61;
+        public static double RED_DOWN_Y = 52;
+        public static double BLUE_UP_X = 80;
+        public static double BLUE_UP_Y = 95;
+        public static double BLUE_DOWN_X = 80;
+        public static double BLUE_DOWN_Y = 52;
         public static double HALF_Y = 71;
         /** The aimed hive end switches only this far past HALF_Y (in): a lead pose near the line flicked it. */
         public static double HALF_Y_HYSTERESIS_IN = 4;

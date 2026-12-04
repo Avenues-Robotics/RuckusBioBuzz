@@ -2,7 +2,7 @@
 // From the repo root (zsh):
 //   O=$(mktemp -d); P=$O/src/org/firstinspires/ftc/teamcode; mkdir -p $P/helpers
 //   cp tools/swervetune/AimOffsetsCheck.java $P/ && cp TeamCode/src/main/java/org/firstinspires/ftc/teamcode/helpers/{AimOffsets,Alliance,HivePosition}.java $P/helpers/
-//   printf 'package org.firstinspires.ftc.teamcode;\npublic final class SystemConstants {\n public static class TeleOp { public static double AIM_STEP_IN = 1.0; public static double SPEED_STEP = 25; }\n public static class HivePosition { public static double xred = 58, xblue = 84, UP_POS = 90, DOWN_POS = 52, HALF_Y = 71; }\n}\n' > $P/SystemConstants.java
+//   printf 'package org.firstinspires.ftc.teamcode;\npublic final class SystemConstants {\n public static class TeleOp { public static double AIM_STEP_IN = 1.0; public static double SPEED_STEP = 25; }\n public static class HivePosition { public static double RED_UP_X = 58, RED_UP_Y = 90, RED_DOWN_X = 58, RED_DOWN_Y = 52, BLUE_UP_X = 84, BLUE_UP_Y = 90, BLUE_DOWN_X = 84, BLUE_DOWN_Y = 52, HALF_Y = 71, HALF_Y_HYSTERESIS_IN = 4; }\n}\n' > $P/SystemConstants.java
 //   J="/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin"
 //   "$J/javac" -nowarn -d $O/out -sourcepath "$O/src:$PWD/third_party/PedroPathing/core/src/main/java" $P/AimOffsetsCheck.java && "$J/java" -cp $O/out org.firstinspires.ftc.teamcode.AimOffsetsCheck
 // (The stub SystemConstants carries only the fields AimOffsets / HivePosition read - the real one needs the

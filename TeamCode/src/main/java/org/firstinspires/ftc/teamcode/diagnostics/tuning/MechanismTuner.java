@@ -143,6 +143,10 @@ public class MechanismTuner extends OpMode {
 
     private int[][] origMapPollen, origMapNectar;
     private int origXQuality, origYQuality, origOffPollen, origOffNectar;
+    /** SystemConstants.HivePosition, in this order (hivePoints / setHivePoints / the export). */
+    static final String[] HIVE_FIELDS = {"RED_UP_X", "RED_UP_Y", "RED_DOWN_X", "RED_DOWN_Y",
+            "BLUE_UP_X", "BLUE_UP_Y", "BLUE_DOWN_X", "BLUE_DOWN_Y"};
+    private double[] origHive;
     private Alliance alliance = Alliance.RED;
 
     // Shooting regression (Regression tab). The Pinpoint is read for the pose only - the drivetrain
@@ -270,6 +274,7 @@ public class MechanismTuner extends OpMode {
         origYQuality = SystemConstants.Zone.yQuality;
         origOffPollen = SystemConstants.Zone.yOffsetPollen;
         origOffNectar = SystemConstants.Zone.yOffsetNectar;
+        origHive = hivePoints();
         try {
             intakeSys = new Intake(hardwareMap, alliance);
             intakeMotors[0] = hardwareMap.tryGet(DcMotorEx.class, "intakeLeft");
@@ -343,6 +348,7 @@ public class MechanismTuner extends OpMode {
         SystemConstants.Zone.yQuality = origYQuality;
         SystemConstants.Zone.yOffsetPollen = origOffPollen;
         SystemConstants.Zone.yOffsetNectar = origOffNectar;
+        setHivePoints(origHive);
         TuningHub.INSTANCE.markStopped();
     }
 
@@ -1053,6 +1059,32 @@ public class MechanismTuner extends OpMode {
                 break;
 
             // ---- shooting regression
+            // ---- hive points (SystemConstants.HivePosition): edit, or mirror one alliance onto the other
+            case "hivePoints": {
+                double[] v = hivePoints();
+                for (int i = 0; i < HIVE_FIELDS.length; i++) {
+                    v[i] = clamp(num(c, HIVE_FIELDS[i], v[i]), 0, SystemConstants.Zone.FIELD_SIZE);
+                }
+                setHivePoints(v);
+                message = "Hive points applied: " + hiveSummary() + " (tool only until exported)";
+                break;
+            }
+            case "hiveMirror": {
+                // Point mirror through the field centre, as the field drawing and TeleOp's blue relocalize:
+                // (F - x, F - y). That swaps the ends: one alliance's UP becomes the other's DOWN.
+                boolean fromRed = !"BLUE".equalsIgnoreCase(c.get("from"));
+                double f = SystemConstants.Zone.FIELD_SIZE;
+                double[] v = hivePoints();
+                int src = fromRed ? 0 : 4, dst = fromRed ? 4 : 0;
+                v[dst] = r2(f - v[src + 2]);        // other UP   = mirror of this DOWN
+                v[dst + 1] = r2(f - v[src + 3]);
+                v[dst + 2] = r2(f - v[src]);        // other DOWN = mirror of this UP
+                v[dst + 3] = r2(f - v[src + 1]);
+                setHivePoints(v);
+                message = "Mirrored " + (fromRed ? "RED onto BLUE" : "BLUE onto RED") + ": " + hiveSummary()
+                        + " (tool only until exported)";
+                break;
+            }
             case "regHive": {
                 String h = c.get("hive") == null ? "" : c.get("hive").toUpperCase(java.util.Locale.US);
                 if (!h.equals("AUTO") && !h.equals("UP") && !h.equals("DOWN")) {
@@ -1462,12 +1494,39 @@ public class MechanismTuner extends OpMode {
      * Turret.aimFrom calls it); UP / DOWN force that hive at the alliance's x.
      */
     private HiveTarget hiveFor() {
-        Pose auto = HivePosition.target(offsetPose(SystemConstants.PredictiveAiming.CENTER), alliance);
-        if ("AUTO".equals(hive)) {
-            return new HiveTarget(auto.y() == SystemConstants.HivePosition.UP_POS ? "UP" : "DOWN", auto);
-        }
-        return new HiveTarget(hive, new Pose(auto.x(), "UP".equals(hive)
-                ? SystemConstants.HivePosition.UP_POS : SystemConstants.HivePosition.DOWN_POS));
+        boolean up = "AUTO".equals(hive)
+                ? HivePosition.upper(offsetPose(SystemConstants.PredictiveAiming.CENTER), null)
+                : "UP".equals(hive);
+        return new HiveTarget(up ? "UP" : "DOWN", HivePosition.target(alliance, up));
+    }
+
+    private static double[] hivePoints() {
+        return new double[]{
+                SystemConstants.HivePosition.RED_UP_X, SystemConstants.HivePosition.RED_UP_Y,
+                SystemConstants.HivePosition.RED_DOWN_X, SystemConstants.HivePosition.RED_DOWN_Y,
+                SystemConstants.HivePosition.BLUE_UP_X, SystemConstants.HivePosition.BLUE_UP_Y,
+                SystemConstants.HivePosition.BLUE_DOWN_X, SystemConstants.HivePosition.BLUE_DOWN_Y};
+    }
+
+    private static void setHivePoints(double[] v) {
+        SystemConstants.HivePosition.RED_UP_X = v[0];
+        SystemConstants.HivePosition.RED_UP_Y = v[1];
+        SystemConstants.HivePosition.RED_DOWN_X = v[2];
+        SystemConstants.HivePosition.RED_DOWN_Y = v[3];
+        SystemConstants.HivePosition.BLUE_UP_X = v[4];
+        SystemConstants.HivePosition.BLUE_UP_Y = v[5];
+        SystemConstants.HivePosition.BLUE_DOWN_X = v[6];
+        SystemConstants.HivePosition.BLUE_DOWN_Y = v[7];
+    }
+
+    private static double r2(double v) {
+        return Math.round(v * 100) / 100.0;
+    }
+
+    private static String hiveSummary() {
+        double[] v = hivePoints();
+        return "red UP (" + trim(v[0]) + ", " + trim(v[1]) + ") DOWN (" + trim(v[2]) + ", " + trim(v[3])
+                + "), blue UP (" + trim(v[4]) + ", " + trim(v[5]) + ") DOWN (" + trim(v[6]) + ", " + trim(v[7]) + ")";
     }
 
     /** The pose shifted by a robot-frame {forward, left} offset, as PredictiveAiming.leadPose at rest. */
@@ -2640,6 +2699,13 @@ public class MechanismTuner extends OpMode {
         }
         sb.append(']');
 
+        sb.append(",\"hivePts\":{");
+        double[] hv = hivePoints();
+        for (int i = 0; i < HIVE_FIELDS.length; i++) {
+            sb.append(i > 0 ? "," : "").append('"').append(HIVE_FIELDS[i]).append("\":").append(hv[i]);
+        }
+        sb.append(",\"field\":").append(SystemConstants.Zone.FIELD_SIZE).append('}');
+
         sb.append(",\"scoop\":{\"ok\":").append(scoop != null)
                 .append(",\"error\":\"").append(TuningHub.esc(scoopError))
                 .append("\",\"mode\":\"").append(scoopMode)
@@ -2810,6 +2876,10 @@ public class MechanismTuner extends OpMode {
         out.add(new String[]{rg, "POLLEN_RANGE", reg.rangeSource(0), REGRESSION_FILE});
         out.add(new String[]{rg, "NECTAR_COEFFS", reg.coeffSource(1), REGRESSION_FILE});
         out.add(new String[]{rg, "NECTAR_RANGE", reg.rangeSource(1), REGRESSION_FILE});
+        double[] hv = hivePoints();
+        for (int i = 0; i < HIVE_FIELDS.length; i++) {
+            out.add(new String[]{"hive", HIVE_FIELDS[i], trim(hv[i])});
+        }
         String sc = "scoopula";
         out.add(new String[]{sc, "SCOOP_DOWN_POWER", trim(SystemConstants.Scoopula.SCOOP_DOWN_POWER)});
         out.add(new String[]{sc, "SCOOP_DOWN_MS", trim(SystemConstants.Scoopula.SCOOP_DOWN_MS)});

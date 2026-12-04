@@ -805,6 +805,28 @@
       <p class="hint">Shoot once runs the Shooting tab's gate sequence at both speeds below (needs the gate marked).</p>
     </section>
   </div>
+  <section style="margin-top:14px">
+    <h2>Hive points</h2>
+    <p class="hint" style="margin-top:0">Where the turret aims, per alliance and hive end (<code>SystemConstants.HivePosition</code>,
+      inches, field frame: x = 0 red wall, y = 0 audience wall). <b>UP</b> is the end aimed at when the robot is at
+      y ≥ <code>HALF_Y</code>. To tune: in TeleOp, walk the shots on with driver 2's d-pad from a front and a side spot,
+      then add the <code>aim offset (dx, dy)</code> from telemetry to that end here and press Apply. <b>Mirror</b> copies
+      one alliance onto the other through the field centre, <code>(141.5 − x, 141.5 − y)</code>; that swaps the ends,
+      so red's UP becomes blue's DOWN. Nothing ships until you export (Export tab, or
+      <code>mechtune.py export --only hive</code>); STOP puts the shipped values back.</p>
+    <table id="hiveTbl" style="max-width:520px">
+      <tr><th></th><th>UP x</th><th>UP y</th><th>DOWN x</th><th>DOWN y</th></tr>
+      <tr><td><b>RED</b></td><td><input type="number" step="0.5" id="hvRED_UP_X"></td><td><input type="number" step="0.5" id="hvRED_UP_Y"></td>
+        <td><input type="number" step="0.5" id="hvRED_DOWN_X"></td><td><input type="number" step="0.5" id="hvRED_DOWN_Y"></td></tr>
+      <tr><td><b>BLUE</b></td><td><input type="number" step="0.5" id="hvBLUE_UP_X"></td><td><input type="number" step="0.5" id="hvBLUE_UP_Y"></td>
+        <td><input type="number" step="0.5" id="hvBLUE_DOWN_X"></td><td><input type="number" step="0.5" id="hvBLUE_DOWN_Y"></td></tr>
+    </table>
+    <div class="row">
+      <button class="small primary" onclick="hiveApply()">Apply</button>
+      <button class="small" onclick="hiveMirror('RED')">Mirror RED → BLUE</button>
+      <button class="small" onclick="hiveMirror('BLUE')">Mirror BLUE → RED</button>
+    </div>
+  </section>
   <div class="grid" id="regWheels"></div>
   <section>
     <h2>Save to ShootingRegression.java</h2>
@@ -1228,6 +1250,26 @@ function buildServoCards() {
         '<button class="small" onclick="cmd(\'gatePulse\',{ms:num(\'gatePulseMs\')})">Pulse open</button>' +
         '<span class="hint">opens then closes — feeds one staged piece</span></div>' : '') + '</div>';
   }).join('');
+}
+
+// Hive points: inputs follow the robot's values whenever those change (Apply, Mirror), unless being typed in.
+var HIVE_FIELDS = ['RED_UP_X', 'RED_UP_Y', 'RED_DOWN_X', 'RED_DOWN_Y', 'BLUE_UP_X', 'BLUE_UP_Y', 'BLUE_DOWN_X', 'BLUE_DOWN_Y'];
+var hvSeen = {};
+function hiveApply() {
+  var p = {};
+  HIVE_FIELDS.forEach(function (k) { p[k] = num('hv' + k); });
+  return cmd('hivePoints', p);
+}
+function hiveMirror(from) {
+  var to = from === 'RED' ? 'BLUE' : 'RED';
+  if (!confirm('Overwrite ' + to + "'s hive points with " + from + "'s, mirrored through the field centre?")) return;
+  hiveApply().then(function () { return cmd('hiveMirror', {from: from}); });
+}
+function renderHive(h) {
+  if (!h) return;
+  HIVE_FIELDS.forEach(function (k) {
+    if (hvSeen[k] !== h[k] && document.activeElement !== $('hv' + k)) { $('hv' + k).value = h[k]; hvSeen[k] = h[k]; }
+  });
 }
 
 // Scoopula (CR servo): the inputs follow the robot's values whenever those change (a timing result lands
@@ -2044,6 +2086,7 @@ function render() {
     fillOnce(id, function () { $(id + 'Min').value = t.min; $(id + 'Max').value = t.max; $(id + 'Start').value = t.start; });
   });
   renderScoop(S.scoop);
+  renderHive(S.hivePts);
   S.servos.forEach(function (s) {
     var id = 's' + s.name;
     setText(id + 'Ok', s.ok ? s.device : 'missing ' + s.device); $(id + 'Ok').className = 'badge' + (s.ok ? '' : ' bad');

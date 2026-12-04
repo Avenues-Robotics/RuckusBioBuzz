@@ -9,14 +9,18 @@ public class HivePosition {
 
     public HivePosition() {}
 
-    /** The bare rule, no hysteresis: the upper end (UP_POS) at y >= HALF_Y. Turret uses {@link #upper(Pose, Boolean)}. */
+    /** The bare rule, no hysteresis: the upper end (UP) at y >= HALF_Y. Turret uses {@link #upper(Pose, Boolean)}. */
     public static Pose target(Pose robot, Alliance alliance) {
         return target(alliance, robot.y() >= SystemConstants.HivePosition.HALF_Y);
     }
 
     public static Pose target(Alliance alliance, boolean upper) {
-        double x = alliance == Alliance.RED ? SystemConstants.HivePosition.xred : SystemConstants.HivePosition.xblue;
-        return new Pose(x, upper ? SystemConstants.HivePosition.UP_POS : SystemConstants.HivePosition.DOWN_POS);
+        if (alliance == Alliance.RED) {
+            return upper ? new Pose(SystemConstants.HivePosition.RED_UP_X, SystemConstants.HivePosition.RED_UP_Y)
+                    : new Pose(SystemConstants.HivePosition.RED_DOWN_X, SystemConstants.HivePosition.RED_DOWN_Y);
+        }
+        return upper ? new Pose(SystemConstants.HivePosition.BLUE_UP_X, SystemConstants.HivePosition.BLUE_UP_Y)
+                : new Pose(SystemConstants.HivePosition.BLUE_DOWN_X, SystemConstants.HivePosition.BLUE_DOWN_Y);
     }
 
     /**

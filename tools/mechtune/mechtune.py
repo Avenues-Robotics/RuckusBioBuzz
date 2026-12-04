@@ -420,7 +420,7 @@ def set_pidf(wheel: str, coeffs: list[float]) -> None:
 # Exported values live in SystemConstants.java (one nested @Config class per mechanism, field names
 # unique across the file), except group "regression", which goes to modules/ShootingRegression.java
 # (each entry carries its file); --only filters on the export entry's group.
-FILE_KEYS = ("flywheel", "turret", "intake", "gate", "scoopula", "shooter", "ColorCheck", "zone",
+FILE_KEYS = ("flywheel", "turret", "intake", "gate", "scoopula", "hive", "shooter", "ColorCheck", "zone",
              "regression")
 
 

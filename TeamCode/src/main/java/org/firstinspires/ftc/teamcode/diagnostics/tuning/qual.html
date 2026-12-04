@@ -62,21 +62,12 @@
 <main>
 
 <section>
-  <h2>1 · Flywheel PIDF (pollen)</h2>
-  <div class="help">Start "Mechanism Tuner" on the Driver Station and press START. Tune P first: run a step test, look at rise time
-    and overshoot, then the steady error. F carries the speed. P that is too high makes the wheel ring. The values are
-    the hub's velocity PIDF, live as soon as you press Write.</div>
-  <div class="row"><label>P</label><input id="kP" type="number" step="any"><label>I</label><input id="kI" type="number" step="any">
-    <label>D</label><input id="kD" type="number" step="any"><label>F</label><input id="kF" type="number" step="any">
-    <button class="go" onclick="writePidf()">Write PIDF</button></div>
-  <div class="row muted">Shipped: <span id="shipPidf">-</span> · on hub: <span id="hubPidf">-</span></div>
-  <div class="row"><label>Velocity</label><input id="spinVel" type="number" value="1200" step="10">
-    <button onclick="cmd('fly',{wheel:'pollen',vel:num('spinVel')})">Spin</button>
-    <button onclick="cmd('flyOff',{wheel:'pollen'})">Off</button>
-    <label>Step from</label><input id="stepFrom" type="number" placeholder="now" step="10">
-    <label>to</label><input id="stepTo" type="number" value="1200" step="10">
-    <button class="go" onclick="stepTest()">Step test</button>
-    <button onclick="cmd('kick',{wheel:'pollen',ms:120})">Kick 120 ms</button></div>
+  <h2>1 · Flywheel (pollen) - Claude tunes the PIDF</h2>
+  <div class="help">Claude runs the PIDF search from the laptop: 4-ball rapid-fire bursts, pushing P up until the wheel
+    starts to chatter. When a banner appears at the top of this page, load the balls it asks for, keep your hands clear,
+    and press <b>Done</b> to say GO. Everything below is read-only.</div>
+  <div class="kv"><span>PIDF on hub</span><b id="curPidf">-</b><span>shipped</span><b id="shipPidf">-</b>
+    <span>mode</span><b id="flyMode">-</b><span>at speed</span><b id="flyAt">-</b></div>
   <canvas id="velChart" width="900" height="200"></canvas>
   <div class="muted" style="font-size:12px">Gold = velocity, grey = target, band = at-speed window. Last 15 s.</div>
   <table><thead><tr><th>Step</th><th>to</th><th>rise 10-90 s</th><th>in band s</th><th>settle s</th><th>overshoot %</th><th>ss mean</th><th>ss std</th><th>V</th><th>PIDF</th></tr></thead>
@@ -185,6 +176,7 @@ python tools/mechtune/mechtune.py export --only flywheel,hive,regression --write
 </section>
 
 </main>
+<script src="/tune/notify.js"></script>
 <script>
 var S = null, polling = false, filled = {}, velHist = [], T = [], stepHist = [];
 function $(id) { return document.getElementById(id); }
@@ -196,12 +188,6 @@ function cmd(action, params) {
   Object.keys(params || {}).forEach(function (k) { var v = params[k]; if (v != null && !(typeof v === 'number' && !isFinite(v))) p[k] = v; });
   return fetch('/tune/cmd?' + new URLSearchParams(p).toString(), {cache: 'no-store'}).then(function (r) { return r.json(); })
     .catch(function () { setText('msg', 'Command not delivered (robot offline?)'); });
-}
-function writePidf() { cmd('pidf', {wheel: 'pollen', p: num('kP'), i: num('kI'), d: num('kD'), f: num('kF')}); }
-function stepTest() {
-  var p = {wheel: 'pollen', to: num('stepTo'), pre: 1.5, sec: 3, label: 'qual'};
-  if (num('stepFrom') != null) p.from = num('stepFrom');
-  cmd('step', p);
 }
 function trim(d) { cmd('aimTrim', {d: d}); }
 function nudge(d) { var v = (num('regVel') || 0) + d; $('regVel').value = v; cmd('fly', {wheel: 'pollen', vel: v}); }
@@ -255,8 +241,8 @@ function render() {
   setText('volts', f(S.volts, 2)); setText('loop', f(S.loopHzTrue, 0));
   var w = S.wheels[0];
   setText('hdrVel', f(w.vel, 0)); setText('hdrTgt', f(w.target, 0));
-  if (!filled.pidf) { ['kP', 'kI', 'kD', 'kF'].forEach(function (k, i) { $(k).value = w.pidf[i]; }); filled.pidf = 1; }
-  setText('shipPidf', w.shippedPidf.join(', ')); setText('hubPidf', w.hubPidf);
+  setText('curPidf', w.pidf.join(', ')); setText('shipPidf', w.shippedPidf.join(', '));
+  setText('flyMode', w.mode); $('flyAt').innerHTML = w.atSpeed ? '<span class="good">yes</span>' : '<span class="muted">no</span>';
   velHist.push({t: Date.now(), v: w.vel, tg: w.mode === 'VEL' ? w.target : null});
   while (velHist.length && velHist[0].t < Date.now() - 15000) velHist.shift();
   drawVel(S.atSpeedFrac);

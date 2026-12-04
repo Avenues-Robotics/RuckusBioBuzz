@@ -240,8 +240,9 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class Camera {
-        /** TeleOp opens the webcam + pollen pipeline at init. Off = no camera thread at all. */
-        public static boolean ENABLED = true;
+        /** TeleOp opens the webcam + pollen pipeline at init. Off = no camera thread at all. OFF since 2026-12-03 (operator:
+         *  TeleOp only showed it in telemetry and it costs hub CPU; read at init, so a Dashboard flip needs a re-INIT). */
+        public static boolean ENABLED = false;
         /** Looked up in the active robot config first; else the first webcam attached to the hub is used. */
         public static String WEBCAM_NAME = "Webcam 1";
         /** Capture size. PollenDetectionPipeline's area filters (minArea, singleBallAreaPx) assume 640 x 480. */

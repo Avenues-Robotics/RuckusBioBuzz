@@ -1137,6 +1137,17 @@ public class MechanismTuner extends OpMode {
                         + " deg (TeleOp's RELOCALIZE pose).";
                 break;
             }
+            case "pinpointRecal": {
+                // Heading-drift diagnosis (2026-12-04): recalibrate the Pinpoint's gyro bias with the robot STILL.
+                // goBILDA: recalibrateIMU() re-zeros the gyro (~0.25 s) without resetting position. Readback below.
+                if (localizer == null) throw new IllegalStateException("no Pinpoint: " + poseError);
+                com.qualcomm.hardware.gobilda.GoBildaPinpointDriver pp = hardwareMap.get(
+                        com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.class, "pinpoint");
+                pp.recalibrateIMU();
+                message = "Pinpoint gyro recalibrating (keep the robot still ~0.5 s). Status before: "
+                        + pp.getDeviceStatus() + ".";
+                break;
+            }
             case "aimTrim":
                 aimTrimDeg = clamp(c.containsKey("d") ? aimTrimDeg + num(c, "d", 0) : num(c, "deg", 0), -60, 60);
                 message = "Aim trim " + FlyRecorder.r(aimTrimDeg, 2) + " deg (+ = left)"

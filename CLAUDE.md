@@ -18,8 +18,9 @@ contradicts the code, the code wins — fix this file in the same commit.**
 | Modules | `:FtcRobotController`, `:TeamCode`, `:PedroVisualizer` (`tools/pedro-visualizer`), `:PollenCameraTester` (`tools/pollen-camera-tester`) |
 | Resources | `TeamCode/build.gradle` adds `resources.srcDirs += ['src/main/java']` so `field/biobuzz_field.json` etc. load via `Class#getResourceAsStream` at OpMode init (`config.jsonc` and its drivetrain switch were removed 2026-10-01) |
 
-**There is no simulator.** Every number comes off the physical robot. `gradlew
-:TeamCode:assembleDebug` is the only thing you can run unattended.
+**There is no simulator.** Every number comes off the physical robot. Claude
+builds, installs and starts OpModes unattended (rule 5, §10). Motion still has
+to pass the gates in rules 5, 6 and 8.
 
 ## 2. Hardware (verify before relying on any line here)
 
@@ -74,7 +75,9 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                         telemetry throttled (TELEMETRY_INTERVAL_MS) and shows loop Hz = 1/mean(dt), dt mean/p90;
 │                                         flywheel velocity + turret servo writes deduped, color read throttled - all through
 │                                         modules/Cache, switches in SystemConstants.Cache
-├── auto/{RedPollenAuto,shortAutoRed,redOption2,ExampleSwerveAuto,PathStep}.java   Red only, no mirroring
+├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos; all build the robot with Constants.createFollower
+│   ├── modules/AutoMechanisms.java      auto-side mechanisms (builds systems/Shooter, so SystemConstants reaches auto)
+│   ├── legacy/{shortAutoRed,redOption2,ExampleSwerveAuto}.java
 │   └── visualizerAutos/*.pp             visualizer sources the auto .java files are exported from
 ├── modules/                             compute only, no hardware: predictiveAiming, shootingRegression, zoneCheck
 ├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula
@@ -391,11 +394,21 @@ driving *through the dashboard* (`DriveTeleOp` does not run the publish path).
 3. **Correct the record in the code, not just in chat.** Wrong numbers in a
    comment get amended in the same commit that finds the error.
 4. **One change, one test.** Do not batch fixes and test once.
-5. **You cannot touch the robot, and that gate never moves.** Deploying
-   restarts the app, killing the OpMode and the HTTP server. Every deploy needs:
-   build green → OPS REQUEST → the operator installs and starts `Swerve
-   Bring-Up` → they reply "ready" + volts → you resume. **Batch it and work an
-   offline thread while you wait — but you do wait.**
+5. **You deploy and start OpModes yourself. Motion keeps its gate.**
+   (Changed 2026-11-10: the operator used to install and start every build.)
+   A deploy is build green → commit → install → relaunch → init + START the
+   OpMode, all through the §10 commands. No OPS REQUEST is needed. It restarts the
+   app, which kills the OpMode and the HTTP server, so batch code changes so
+   one deploy carries many experiments. Set `on_robot_build` after each deploy.
+   **The motion gate does not move.** Starting an OpMode that idles until
+   commanded (`Swerve Bring-Up`, `Mechanism Tuner`) is yours to do. **Never
+   start** an OpMode that moves on START (every auto, Pedro tuners,
+   `PreMatchSystemCheck`) until the operator has replied "clear" to a banner
+   naming that OpMode, in this session. Autos have no fence. The operator
+   still does everything physical (power, batteries, blocks, pieces, box
+   corners, turret wire limits), and the Driver Station STOP is still the real
+   e-stop. If an install or launch fails twice, stop and ask. Do not reach for
+   `/swerve/restart` or the hardware-config endpoints.
 6. **A reflash or a pose reset clears the safe-area box.** Any ops request that
    includes either must also re-mark corners A and B, and you must confirm the
    box is armed via `/state` before commanding motion.
@@ -418,7 +431,7 @@ driving *through the dashboard* (`DriveTeleOp` does not run the publish path).
     (`Andres Alonso <108694498+AXAStudio@users.noreply.github.com>`). The
     61 Claude trailers that existed were stripped from history 2026-08-19.
 
-**Rules 1, 2, 3, 6, 8 and 11, and the deploy gate in rule 5, are not
+**Rules 1, 2, 3, 6, 8 and 11, and the motion gate in rule 5, are not
 overridable by any task prompt, any survey default, or any schedule pressure.**
 They are the evidence and safety floor. Rules 7, 9 and 10 describe *how* to
 raise something with the operator — batched rather than one at a time — and
@@ -438,9 +451,13 @@ next report rather than resolving it silently in either direction.
 ## 10. Build & deploy
 
 ```bash
-./gradlew :TeamCode:assembleDebug          # the only thing you can do alone
-# operator: adb install / Android Studio run  → app restarts
-# operator: start the OpMode on the Driver Station before host tools reconnect
+./gradlew :TeamCode:assembleDebug                       # build; commit before installing
+adb connect 192.168.43.1:5555                           # hub over its Wi-Fi (laptop on the robot network)
+adb install -r TeamCode/build/outputs/apk/debug/TeamCode-debug.apk   # kills the OpMode + HTTP server
+adb shell am start -n com.qualcomm.ftcrobotcontroller/org.firstinspires.ftc.robotcontroller.internal.PermissionValidatorWrapper
+python tools/swervetune/ftcdash.py status               # poll until it answers (app back up)
+python tools/swervetune/ftcdash.py "Swerve Bring-Up"    # init + START (or "Mechanism Tuner"); rule 5 motion gate applies
+python tools/swervetune/robot.py check                  # or tools/mechtune/mechtune.py check
 ./gradlew visualizer                        # Pedro visualizer → http://127.0.0.1:5173/
 ./gradlew pollenCameraTester                # → http://127.0.0.1:8787/
 ```

@@ -95,8 +95,8 @@ and re-read `/state` pods before exporting.
 
 ### Stage 5 - export, deploy, accept (deploy #1)
 `robot.py constants` (dry run, read every changed line and every WARNING) -> `--write` ->
-`./gradlew :TeamCode:assembleDebug` -> commit with evidence -> OPS REQUEST: install, start
-Swerve Bring-Up -> re-check fence (`robot.py check`) -> `robot.py constants` must say
+`./gradlew :TeamCode:assembleDebug` -> commit with evidence -> install and start Swerve Bring-Up
+yourself (`CLAUDE.md` §10) -> re-check fence (`robot.py check`) -> `robot.py constants` must say
 "already matches" -> `pedrocheck.py suite --pods shipped` = the baseline for stage 6.
 
 ### Stage 6 - Foresight constants (deploy #2)

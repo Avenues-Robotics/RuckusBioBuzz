@@ -147,8 +147,10 @@ public final class SystemConstants {
         // field tiles, 13.5 V resting (11.3-12.0 V min under load), n=4/arm interleaved, F 14.0 vs shipped 14.5:
         // speed lost 11.6 +/- 3.1 vs 14.4 +/- 6.1 (-2.8 [-11.9, +6.3], p=0.45), worst dip 7.9 vs 8.4% (p=0.74),
         // back to 98% 0.21 vs 0.27 s (-0.06 [-0.14, +0.02], p=0.12), hold sd 9.7 vs 9.5 (p=0.82). Not shown
-        // different, so not changed. Trace scores: tools/mechtune/runs/bursts_ab_2026-12-04.jsonl.
-        public static PIDFCoefficients POLLEN_PIDF = new PIDFCoefficients(450, 0.1, 0, 14.5);
+        // different by the bursts. Trace scores: tools/mechtune/runs/bursts_ab_2026-12-04.jsonl.
+        // F 14.5 -> 14.0 on the OPERATOR's call (2026-12-04), matching the ff measurement; the bursts did not show
+        // it better or worse.
+        public static PIDFCoefficients POLLEN_PIDF = new PIDFCoefficients(450, 0.1, 0, 14.0);
         public static PIDFCoefficients NECTAR_PIDF = new PIDFCoefficients(500, 0, 0, 11.7);
     }
 

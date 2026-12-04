@@ -99,7 +99,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 ├── diagnostics/autosim/                 DIAGNOSTIC ONLY - Auto Dry Run RED/BLUE: the real auto on blocks, SimLocalizer pose (follower's
 │                                        own powers through the swerve mixer's limits), /field + logcat AutoDryRun. Path timing is sim-only
 ├── diagnostics/tuning/                  DIAGNOSTIC ONLY — "Mechanism Tuner" OpMode + /tune dashboard (+ /tune/qual one-day qual page:
-│                                         relocalize, hive rays -> HiveCal solve (one x, y per alliance + end), Mirror RED <-> BLUE, regression follow; hive/regression apply LIVE, not restored on STOP): flywheel PIDF
+│                                         relocalize, hive end nudged X (in front) / Y (beside) then copied to all four (hiveNudge, hiveFromOne; ray solve still on the backend), Mirror RED <-> BLUE, regression follow; hive/regression apply LIVE, not restored on STOP): flywheel PIDF
 │                                         (step / kick / shot recovery / ff sweep, step-trial overlay), shooter gate
 │                                         sequence + idle fraction, turrets (+offsets), gate, scoopula (CR: nudge, time each move with Arrived, test, holds), intake color + brake, intake motor direction, intake break-in, shooting-zone map editor (shows the robot's live cell);
 │                                         app-level operator banners (/tune/notify, notify.js - also on /swerve)

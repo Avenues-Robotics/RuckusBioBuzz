@@ -1165,6 +1165,55 @@ public class MechanismTuner extends OpMode {
                 message = "Hive set LIVE: " + hiveText(p) + ".";
                 break;
             }
+            // Beside / in-front method (Qual page, 2026-12-03): the turret aims at the targeted end live, and the
+            // operator moves that end's X or Y until the shooter points at the real hive. Beside the end (firing
+            // along x) only Y moves the aim; in front of it (firing along y) only X does.
+            case "hiveNudge": {
+                HiveTarget h = hiveFor();
+                int xi = 2 * ((alliance == Alliance.BLUE ? 2 : 0) + ("UP".equals(h.name) ? 0 : 1));
+                String axis = c.get("axis") == null ? "" : c.get("axis").toUpperCase(java.util.Locale.US);
+                if (!axis.equals("X") && !axis.equals("Y")) throw new IllegalArgumentException("axis= must be X or Y");
+                int i = axis.equals("X") ? xi : xi + 1;
+                double[] p = hiveNow();
+                double before = p[i];
+                p[i] = clamp(c.containsKey("set") ? num(c, "set", p[i]) : p[i] + num(c, "d", 0),
+                        0, SystemConstants.Zone.FIELD_SIZE);
+                setHive(p);
+                boolean hadTrim = aimTrimDeg != 0;
+                aimTrimDeg = 0;
+                message = HiveCal.NAMES[i] + " " + FlyRecorder.r(before, 2) + " -> " + FlyRecorder.r(hiveNow()[i], 2)
+                        + " in, LIVE" + (hadTrim ? " (aim trim reset to 0)" : "") + (regAim ? "." : " - turn Aim on to see it.");
+                break;
+            }
+            case "hiveFromOne": {
+                // The targeted end -> all four: this hive's other end = same x, y -/+ span (span = this alliance's
+                // current UP_Y - DOWN_Y unless given), then the other alliance = point mirror (F - x, F - y),
+                // which swaps the ends, as hiveMirror.
+                HiveTarget h = hiveFor();
+                boolean blue = alliance == Alliance.BLUE, up = "UP".equals(h.name);
+                int b = blue ? 4 : 0, o = blue ? 0 : 4;
+                double[] before = hiveNow();
+                double[] v = hiveNow();
+                double span = c.containsKey("span") ? num(c, "span", 0) : v[b + 1] - v[b + 3];
+                if (!(span > 5 && span < 100)) throw new IllegalArgumentException("span " + span + " in is not a hive length");
+                double x = up ? v[b] : v[b + 2], y = up ? v[b + 1] : v[b + 3];
+                double upY = up ? y : y + span, downY = up ? y - span : y;
+                v[b] = x;
+                v[b + 1] = upY;
+                v[b + 2] = x;
+                v[b + 3] = downY;
+                double f = SystemConstants.Zone.FIELD_SIZE;
+                v[o] = f - x;            // other UP   = mirror of this DOWN
+                v[o + 1] = f - downY;
+                v[o + 2] = f - x;        // other DOWN = mirror of this UP
+                v[o + 3] = f - upY;
+                setHive(v);
+                aimTrimDeg = 0;
+                message = "From " + alliance + " " + h.name + " (" + FlyRecorder.r(x, 2) + ", " + FlyRecorder.r(y, 2)
+                        + "), span " + FlyRecorder.r(span, 2) + " in, LIVE (export to keep): " + hiveText(hiveNow())
+                        + " (was " + hiveText(before) + ").";
+                break;
+            }
             case "hiveRevert":
                 setHive(origHive);
                 aimTrimDeg = 0;

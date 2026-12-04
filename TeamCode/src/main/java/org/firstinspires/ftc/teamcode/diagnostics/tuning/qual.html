@@ -93,40 +93,47 @@
 </section>
 
 <section class="wide">
-  <h2>3 · Hive positions</h2>
-  <div class="help">For each hive end: pick it (alliance + UP/DOWN), turn Aim on, and jog the turret with the trim buttons
-    (or ←/→, Shift for 2°) until the shooter points <b>exactly</b> at the middle of that hive end. A test ball through
-    section 4 is the best check. Then press <b>Record ray</b> (or R). Record both ends from this corner, then go to the other corner,
-    relocalize, move out a little, and record its two ends too. Each ray is a line the hive sits on. Rays from different
-    spots pin the point down. <b>Apply solved</b> writes the values live. TeleOp started afterwards uses them until the
-    app restarts, so export them to keep them. To do one alliance only: solve and apply it, then <b>Mirror</b> copies it
-    onto the other through the field centre, <code>(141.5 − x, 141.5 − y)</code>. That swaps the ends (red's UP becomes
-    blue's DOWN). Check a few blue shots after mirroring.</div>
+  <h2>3 · Hive position: one end, then copy to all four</h2>
+  <div class="help"><ol style="margin:4px 0;padding-left:20px">
+    <li>Section 2: push the robot into the <b>BLUE</b> corner and press <b>Relocalize BLUE corner</b>.</li>
+    <li>Pick <b>UP end</b> (the blue end nearest that corner) and turn <b>Aim ON</b>. The turret now points at where the code thinks that end is.</li>
+    <li>Push the robot by hand (this OpMode does not drive; the Pinpoint keeps tracking) straight forward until it is <b>beside</b> the hive end, level with it, so it fires across the field.
+      The badge below says <b>BESIDE: adjust Y</b>. Nudge <b>Y</b> until the shooter points exactly at the middle of the end.</li>
+    <li>Move the robot <b>in front</b> of the same end, so it fires straight along the hive. The badge says <b>IN FRONT: adjust X</b>.
+      Nudge <b>X</b> until it points exactly at the middle.</li>
+    <li>Go back beside it once and re-check Y, because the two affect each other a little unless the robot is exactly level. A test ball (section 4, Shoot 1) is the real check.</li>
+    <li>Press <b>Copy this end to all four</b>. The other blue end is the same X, with Y moved by the hive length (the box, default = the current spacing).
+      Red is blue mirrored through the field centre, <code>(141.5 − x, 141.5 − y)</code>.</li>
+    <li>Spot-check: target DOWN, and a red end after <b>Relocalize RED corner</b>. Then export (section 6). Values are live until the app restarts.</li>
+  </ol>
+  Keys: ←/→ nudge X, ↑/↓ nudge Y, 0.5 in per press, with Shift 2 in.</div>
   <div class="row"><label>Target</label>
     <button id="hvUP" onclick="cmd('regHive',{hive:'UP'})">UP end</button>
     <button id="hvDOWN" onclick="cmd('regHive',{hive:'DOWN'})">DOWN end</button>
     <button id="hvAUTO" onclick="cmd('regHive',{hive:'AUTO'})">AUTO (TeleOp rule)</button>
     <span class="muted">alliance <b id="hal">-</b></span>
-    <button id="aimBtn" class="big" onclick="cmd('regAim',{on:S&&S.reg&&S.reg.aim?0:1})">Aim OFF</button></div>
-  <div class="row"><label>Trim</label>
-    <button onclick="trim(2)">◀◀ 2°</button><button onclick="trim(0.5)">◀ 0.5°</button>
-    <b id="trimDeg" style="min-width:70px;text-align:center">0.00°</b>
-    <button onclick="trim(-0.5)">0.5° ▶</button><button onclick="trim(-2)">2° ▶</button>
-    <button onclick="cmd('aimTrim',{deg:0})">zero</button>
-    <button class="big go" onclick="cmd('hiveRay')">Record ray (R)</button></div>
+    <button id="aimBtn" class="big" onclick="cmd('regAim',{on:S&&S.reg&&S.reg.aim?0:1})">Aim OFF</button>
+    <span id="hMode" class="pill" style="font-weight:700">-</span></div>
+  <div class="row"><label style="min-width:16px">Y</label>
+    <button id="ny1" onclick="hn('Y',-2)">−2</button><button id="ny2" onclick="hn('Y',-0.5)">−0.5</button>
+    <b id="tY" style="min-width:70px;text-align:center;font-size:17px">-</b>
+    <button id="ny3" onclick="hn('Y',0.5)">+0.5</button><button id="ny4" onclick="hn('Y',2)">+2</button>
+    <span style="width:24px"></span><label style="min-width:16px">X</label>
+    <button id="nx1" onclick="hn('X',-2)">−2</button><button id="nx2" onclick="hn('X',-0.5)">−0.5</button>
+    <b id="tX" style="min-width:70px;text-align:center;font-size:17px">-</b>
+    <button id="nx3" onclick="hn('X',0.5)">+0.5</button><button id="nx4" onclick="hn('X',2)">+2</button></div>
   <div class="kv"><span>aiming at</span><b id="hTarget">-</b><span>distance</span><b id="hDist">-</b>
-    <span>turret bearing</span><b id="hDeg">-</b><span>reachable</span><b id="hReach">-</b></div>
-  <table style="margin-top:8px"><thead><tr><th>Ray</th><th>hive</th><th>from x</th><th>from y</th><th>bearing °</th><th>trim °</th><th>dist</th><th>miss now (in)</th><th>miss after solve</th><th></th></tr></thead>
-    <tbody id="rayRows"></tbody></table>
-  <table style="margin-top:8px"><thead><tr><th>Value</th><th>at init</th><th>live now</th><th>solved</th><th>change</th><th>set by hand</th></tr></thead>
+    <span>robot to target</span><b id="hDelta">-</b><span>turret bearing</span><b id="hDeg">-</b>
+    <span>reachable</span><b id="hReach">-</b><span>aim trim</span><b id="trimDeg">0.00°</b></div>
+  <div class="row"><button class="big go" onclick="hiveFromOne()">Copy this end to all four</button>
+    <label>hive length (UP y − DOWN y)</label><input id="hSpan" type="number" step="0.5">
+    <span class="muted">blank = current spacing of this alliance (<b id="hSpanNow">-</b> in)</span></div>
+  <table style="margin-top:8px"><thead><tr><th>Value</th><th>at init</th><th>live now</th><th>change</th><th>set by hand</th></tr></thead>
     <tbody id="hiveRows"></tbody></table>
-  <div class="row"><button class="big go" onclick="cmd('hiveApply')">Apply solved (live)</button>
-    <button onclick="hiveSetHand()">Apply hand values</button>
+  <div class="row"><button onclick="hiveSetHand()">Apply hand values</button>
     <button onclick="hiveMirror('RED')">Mirror RED → BLUE</button>
     <button onclick="hiveMirror('BLUE')">Mirror BLUE → RED</button>
-    <button onclick="if(confirm('Back to the values at init?'))cmd('hiveRevert')">Revert to init</button>
-    <button onclick="if(confirm('Delete every ray?'))cmd('hiveRayClear')">Clear rays</button>
-    <span class="muted">One ray moves the hive only sideways to that line. Use two or more spots per end to triangulate.</span></div>
+    <button onclick="if(confirm('Back to the values at init?'))cmd('hiveRevert')">Revert to init</button></div>
 </section>
 
 <section class="wide">
@@ -203,6 +210,14 @@ function shoot(n) {
 }
 function deg(d) { cmd('regDegree', {wheel: 'pollen', degree: d}); }
 function follow(src) { cmd('regFollow', {on: 1, src: src}); }
+// Moves the targeted end's X or Y (the robot side reads the alliance + end being aimed at).
+function hn(axis, d) { cmd('hiveNudge', {axis: axis, d: d}); }
+function hiveFromOne() {
+  var r = S && S.reg; if (!r) return;
+  var span = num('hSpan');
+  if (confirm('Overwrite ALL FOUR hive points from ' + r.alliance + ' ' + r.hiveUsed + ' (' + f(r.hiveX, 2) + ', ' + f(r.hiveY, 2) + '), hive length '
+      + (span == null ? 'current spacing' : span + ' in') + '?')) cmd('hiveFromOne', {span: span});
+}
 function hiveNames() { var hc = S && S.reg && S.reg.hiveCal; return hc && hc.names ? hc.names : []; }
 function hiveSetHand() {
   var p = {}; hiveNames().forEach(function (k) { var v = num('hand_' + k); if (v != null) p[k] = v; });
@@ -234,9 +249,10 @@ drawT();
 document.addEventListener('keydown', function (e) {
   if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') cmd('stopAll'); return; }
   if (e.key === 'Escape') cmd('stopAll');
-  else if (e.key === 'ArrowLeft') { trim(e.shiftKey ? 2 : 0.5); e.preventDefault(); }
-  else if (e.key === 'ArrowRight') { trim(e.shiftKey ? -2 : -0.5); e.preventDefault(); }
-  else if (e.key === 'r' || e.key === 'R') cmd('hiveRay');
+  else if (e.key === 'ArrowLeft') { hn('X', e.shiftKey ? -2 : -0.5); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { hn('X', e.shiftKey ? 2 : 0.5); e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { hn('Y', e.shiftKey ? -2 : -0.5); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { hn('Y', e.shiftKey ? 2 : 0.5); e.preventDefault(); }
   else if (e.key === 's' || e.key === 'S') shoot(1);
   else if (e.key === 'i' || e.key === 'I') tally(1);
   else if (e.key === 'm' || e.key === 'M') tally(0);
@@ -279,20 +295,28 @@ function render() {
   setText('hTarget', r.poseOk ? r.alliance + ' ' + r.hiveUsed + ' (' + f(r.hiveX, 1) + ', ' + f(r.hiveY, 1) + ')' : '-');
   setText('hDist', f(t.dist, 1) + ' in'); setText('hDeg', f(t.deg, 1) + '° + trim');
   $('hReach').innerHTML = t.reachable === false ? '<span class="bad">NO - at a limit</span>' : 'yes';
-  var hc = r.hiveCal || {rays: []};
-  $('rayRows').innerHTML = hc.rays.map(function (y) {
-    return '<tr><td>' + y.id + '</td><td>' + y.key + '</td><td>' + f(y.px) + '</td><td>' + f(y.py) + '</td><td>' + f(y.bearingDeg, 2) + '</td><td>' + f(y.trimDeg, 2) + '</td><td>' + f(y.dist) + '</td><td>' + f(y.missNow, 2) + '</td><td class="' + (Math.abs(y.missSolved) > 2 ? 'warn' : '') + '">' + f(y.missSolved, 2) + '</td><td><button onclick="cmd(\'hiveRayDelete\',{id:' + y.id + '})">x</button></td></tr>';
-  }).join('') || '<tr><td colspan="10" class="muted">no rays yet</td></tr>';
+  // Beside (firing mostly along x): only Y moves the aim. In front (firing mostly along y): only X does.
+  var hdx = r.hiveX - r.x, hdy = r.hiveY - r.y, beside = Math.abs(hdx) >= Math.abs(hdy);
+  var off = Math.atan2(beside ? Math.abs(hdy) : Math.abs(hdx), beside ? Math.abs(hdx) : Math.abs(hdy)) * 180 / Math.PI;
+  setText('hDelta', r.poseOk ? 'dx ' + f(hdx, 1) + ', dy ' + f(hdy, 1) + ' in' : '-');
+  $('hMode').innerHTML = !r.poseOk ? '-' : (beside ? 'BESIDE: adjust <span class="good">Y</span>' : 'IN FRONT: adjust <span class="good">X</span>')
+      + ' <span class="muted">(' + f(off, 0) + '° off ' + (beside ? 'level' : 'straight') + (off > 20 ? ', both move the aim' : '') + ')</span>';
+  [1, 2, 3, 4].forEach(function (k) {
+    $('ny' + k).className = r.poseOk && beside ? 'go' : ''; $('nx' + k).className = r.poseOk && !beside ? 'go' : '';
+  });
+  setText('tX', f(r.hiveX, 2)); setText('tY', f(r.hiveY, 2));
+  var hc = r.hiveCal || {}, cv = hc.current || [], bi = r.alliance === 'BLUE' ? 4 : 0;
+  setText('hSpanNow', f(cv[bi + 1] - cv[bi + 3], 2));
   var names = hc.names || [];
   if (names.length && !$('hand_' + names[0])) {
     $('hiveRows').innerHTML = names.map(function (k) {
-      return '<tr><td>' + k + '</td><td id="hi_' + k + '"></td><td id="hl_' + k + '"></td><td id="hs_' + k + '"></td><td id="hd_' + k + '"></td><td><input id="hand_' + k + '" type="number" step="0.5"></td></tr>';
+      return '<tr><td>' + k + '</td><td id="hi_' + k + '"></td><td id="hl_' + k + '"></td><td id="hd_' + k + '"></td><td><input id="hand_' + k + '" type="number" step="0.5"></td></tr>';
     }).join('');
   }
   names.forEach(function (k, i) {
-    var cur = hc.current ? hc.current[i] : null, sol = hc.solved ? hc.solved[i] : null;
-    setText('hi_' + k, f((r.hiveInit || [])[i], 2)); setText('hl_' + k, f(cur, 2)); setText('hs_' + k, f(sol, 2));
-    setText('hd_' + k, sol == null ? '-' : ((sol - cur >= 0 ? '+' : '') + f(sol - cur, 2)));
+    var cur = cv[i], ini = (r.hiveInit || [])[i];
+    setText('hi_' + k, f(ini, 2)); setText('hl_' + k, f(cur, 2));
+    setText('hd_' + k, cur == null || ini == null ? '-' : ((cur - ini >= 0 ? '+' : '') + f(cur - ini, 2)));
   });
   // regression
   setText('rDist', f(t.dist, 1) + ' in');

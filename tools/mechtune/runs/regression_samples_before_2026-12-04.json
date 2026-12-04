@@ -1,0 +1,147 @@
+{
+ "file": "/storage/emulated/0/FIRST/mechtune_regression.csv",
+ "fileError": "",
+ "maxDegree": 3,
+ "wheels": [
+  {
+   "name": "pollen",
+   "degree": 2,
+   "fit": {
+    "coeffs": [
+     1121.3657644448176,
+     -0.5714838901947145,
+     0.023056777581532167
+    ],
+    "n": 5,
+    "r2": 0.9645856283197933,
+    "rmse": 6.9041831002341025,
+    "dmin": 43.33289329187445,
+    "dmax": 85.9581419443375,
+    "error": ""
+   },
+   "saved": {
+    "coeffs": [
+     1121.37,
+     -0.571484,
+     0.0230568
+    ],
+    "range": [
+     43.3,
+     86.0
+    ]
+   },
+   "shipped": {
+    "coeffs": [
+     1121.37,
+     -0.571484,
+     0.0230568
+    ],
+    "range": [
+     43.3,
+     86.0
+    ]
+   }
+  },
+  {
+   "name": "nectar",
+   "degree": 1,
+   "fit": {
+    "coeffs": null,
+    "n": 0,
+    "r2": null,
+    "rmse": null,
+    "dmin": null,
+    "dmax": null,
+    "error": "need samples at 2 different distances (0.5 in apart) for degree 1; have 0"
+   },
+   "saved": null,
+   "shipped": {
+    "coeffs": [
+     0.0,
+     1.0
+    ],
+    "range": [
+     0.0,
+     1000.0
+    ]
+   }
+  }
+ ],
+ "samples": [
+  {
+   "id": 1,
+   "wheel": "pollen",
+   "dist": 68.22,
+   "vel": 1200.0,
+   "meas": 1200.0,
+   "resid": 10.3,
+   "x": 134.06,
+   "y": 15.62,
+   "h": 85.0,
+   "alliance": "BLUE",
+   "hive": "DOWN",
+   "volts": 11.97,
+   "t": 1796080519894
+  },
+  {
+   "id": 2,
+   "wheel": "pollen",
+   "dist": 54.39,
+   "vel": 1155.0,
+   "meas": 1140.0,
+   "resid": -3.5,
+   "x": 118.12,
+   "y": 18.09,
+   "h": 80.4,
+   "alliance": "BLUE",
+   "hive": "DOWN",
+   "volts": 12.19,
+   "t": 1796080584503
+  },
+  {
+   "id": 3,
+   "wheel": "pollen",
+   "dist": 54.82,
+   "vel": 1150.0,
+   "meas": 1140.0,
+   "resid": -9.3,
+   "x": 115.65,
+   "y": 15.71,
+   "h": 84.0,
+   "alliance": "BLUE",
+   "hive": "DOWN",
+   "volts": 12.21,
+   "t": 180251
+  },
+  {
+   "id": 4,
+   "wheel": "pollen",
+   "dist": 43.33,
+   "vel": 1145.0,
+   "meas": 1160.0,
+   "resid": 5.1,
+   "x": 77.94,
+   "y": 14.62,
+   "h": 91.2,
+   "alliance": "BLUE",
+   "hive": "DOWN",
+   "volts": 11.99,
+   "t": 241604
+  },
+  {
+   "id": 5,
+   "wheel": "pollen",
+   "dist": 85.96,
+   "vel": 1240.0,
+   "meas": 1240.0,
+   "resid": -2.6,
+   "x": 10.05,
+   "y": 8.02,
+   "h": 89.5,
+   "alliance": "BLUE",
+   "hive": "DOWN",
+   "volts": 11.83,
+   "t": 384279
+  }
+ ]
+}

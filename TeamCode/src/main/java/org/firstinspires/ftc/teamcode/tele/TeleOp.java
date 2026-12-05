@@ -64,6 +64,8 @@ public class TeleOp extends OpMode {
     private boolean relocalizeDone;
     private String relocalizeNote = "";
     private boolean prevLeft, prevRight, prevUp, prevDown, prevOptions, prevShare;
+    private boolean prevWallFar, prevWallOwn, prevWallLeft, prevWallRight;
+    private String wallNote = "";
     private double fieldCentricOffset;
     private boolean prevD1Options;
     private double lastForward, lastLeft, lastTurn;
@@ -105,7 +107,9 @@ public class TeleOp extends OpMode {
         out.addData("D1", "LT intake, LB reverse intake, RT shoot (gate opens at wheel speed), RB scoopula, hold right paddle (Y) = "
                 + "relocalize, OPTIONS = field-centric re-zero ("
                 + (SystemConstants.TeleOp.FIELD_CENTRIC ? "field" : "robot") + "-centric now)");
-        out.addData("D2", "d-pad aim L/R + speed U/D, OPTIONS shooter lock, SHARE clear");
+        out.addData("D2", "d-pad aim L/R + speed U/D, OPTIONS shooter lock, SHARE clear, robot flush on a wall: "
+                + (SystemConstants.TeleOp.WALL_SNAP_COACH_VIEW ? "Y far / A own / X left / B right wall (coach's view)"
+                        : "Y own / A far / X right / B left wall (coach's view)"));
         out.update();
     }
 
@@ -225,6 +229,9 @@ public class TeleOp extends OpMode {
         if (!relocalizeNote.isEmpty()) {
             out.addData("relocalize", relocalizeNote);
         }
+        if (!wallNote.isEmpty()) {
+            out.addData("wall", wallNote);
+        }
         out.addData("x", pose.x());
         out.addData("y", pose.y());
         out.addData("heading (deg)", Math.toDegrees(pose.heading()));
@@ -266,17 +273,12 @@ public class TeleOp extends OpMode {
     }
 
     private void driver2() {
-        boolean gamepadT = gamepad2.y;
-        boolean gamepadD = gamepad2.a;
-        boolean gamepadL = gamepad2.x;
-        boolean gamepadR = gamepad2.b;
+        boolean wallFar = gamepad2.y, wallOwn = gamepad2.a, wallLeft = gamepad2.x, wallRight = gamepad2.b;
         boolean left = gamepad2.dpad_left, right = gamepad2.dpad_right;
         boolean up = gamepad2.dpad_up, down = gamepad2.dpad_down;
         boolean options = gamepad2.options || gamepad2.start;
         boolean share = gamepad2.share || gamepad2.back;
         Pose now = follower.pose();
-        Pose newPose = follower.pose();
-        double heading = Math.round(now.heading()/90)*90;
         if (left && !prevLeft) offsets.nudgeLateral(-1, shooterSystem.lastShotPose(), now, alliance);
         if (right && !prevRight) offsets.nudgeLateral(1, shooterSystem.lastShotPose(), now, alliance);
         if (up && !prevUp) offsets.nudgeSpeed(1);
@@ -287,19 +289,19 @@ public class TeleOp extends OpMode {
             gamepad1.rumbleBlips(lockForward ? 2 : 1);
             gamepad2.rumbleBlips(lockForward ? 2 : 1);
         }
-        if(gamepadD){
-            newPose = new Pose(alliance == Alliance.BLUE? SystemConstants.TeleOp.RELOCALIZE_X:SystemConstants.Zone.fieldx - SystemConstants.TeleOp.RELOCALIZE_X ,now.y(),heading);
-        }
-        if(gamepadT){
-            newPose = new Pose(alliance == Alliance.BLUE? SystemConstants.Zone.fieldx - SystemConstants.TeleOp.RELOCALIZE_X  :SystemConstants.TeleOp.RELOCALIZE_X ,now.y(),heading);
-        }
-        if(gamepadL){
-            newPose = new Pose(now.x(), alliance == Alliance.BLUE? SystemConstants.Zone.fieldy - SystemConstants.TeleOp.RELOCALIZE_X :SystemConstants.TeleOp.RELOCALIZE_X,heading);
-        }
-        if(gamepadL){
-            newPose = new Pose(now.x(), alliance == Alliance.BLUE? SystemConstants.TeleOp.RELOCALIZE_X:SystemConstants.Zone.fieldy - SystemConstants.TeleOp.RELOCALIZE_X ,heading);
-        }
-        follower.setPose(newPose);
+        // Wall snap (8287b8c6, fixed 2026-12-04): robot flush against a wall, one PRESS sets the coordinate
+        // across that wall and squares the heading to the nearest 90 deg; the other coordinate is kept.
+        // Coach's view (WALL_SNAP_COACH_VIEW): Y = far wall, A = own alliance wall, X = left wall, B = right.
+        // Red coach stands behind x = 0 facing +x (left = +y); blue behind x = FIELD_SIZE facing -x.
+        boolean flip = (alliance == Alliance.BLUE) != !SystemConstants.TeleOp.WALL_SNAP_COACH_VIEW;
+        if (wallFar && !prevWallFar) wallSnap(true, !flip, now);
+        if (wallOwn && !prevWallOwn) wallSnap(true, flip, now);
+        if (wallLeft && !prevWallLeft) wallSnap(false, !flip, now);
+        if (wallRight && !prevWallRight) wallSnap(false, flip, now);
+        prevWallFar = wallFar;
+        prevWallOwn = wallOwn;
+        prevWallLeft = wallLeft;
+        prevWallRight = wallRight;
 
         prevLeft = left;
         prevRight = right;
@@ -307,6 +309,35 @@ public class TeleOp extends OpMode {
         prevDown = down;
         prevOptions = options;
         prevShare = share;
+    }
+
+    /**
+     * Driver 2 wall snap: {@code xWall} = a wall at x = 0 / FIELD_SIZE (else y), {@code highSide} = the
+     * FIELD_SIZE one. The robot centre sits the footprint's half-extent off the wall at the squared heading:
+     * half width (RELOCALIZE_X, 7.5 in) when a side touches, half length (RELOCALIZE_Y, 9 in) for front/back.
+     */
+    private void wallSnap(boolean xWall, boolean highSide, Pose was) {
+        double h = AngleUnit.normalizeRadians(Math.round(was.heading() / (Math.PI / 2)) * (Math.PI / 2));
+        double gap = xWall ? halfExtentX(h) : halfExtentY(h);
+        double v = highSide ? SystemConstants.Zone.FIELD_SIZE - gap : gap;
+        Pose snapped = xWall ? new Pose(v, was.y(), h) : new Pose(was.x(), v, h);
+        follower.setPose(snapped);
+        fieldCentricOffset = 0;
+        holdTargetRad = Double.NaN;
+        gamepad2.rumbleBlips(1);
+        wallNote = String.format(java.util.Locale.US, "snap %s = %.1f, heading %.0f deg (was %.1f, %.1f, %.0f deg)",
+                xWall ? "x" : "y", v, Math.toDegrees(h), was.x(), was.y(), Math.toDegrees(was.heading()));
+    }
+
+    /** Field-x half-extent (in) of the robot footprint at heading h: half length along h, half width across. */
+    private static double halfExtentX(double h) {
+        return Math.abs(Math.cos(h)) * SystemConstants.TeleOp.RELOCALIZE_Y
+                + Math.abs(Math.sin(h)) * SystemConstants.TeleOp.RELOCALIZE_X;
+    }
+
+    private static double halfExtentY(double h) {
+        return Math.abs(Math.sin(h)) * SystemConstants.TeleOp.RELOCALIZE_Y
+                + Math.abs(Math.cos(h)) * SystemConstants.TeleOp.RELOCALIZE_X;
     }
 
     private double aimTurn(Pose pose) {

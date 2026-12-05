@@ -85,6 +85,10 @@ public final class SystemConstants {
         public static boolean NO_AUTO_START_CORNER = false;
         /** Turret stays parked this long after BACK is released, so it does not swing into the wall. */
         public static double RESET_TIMER_SEC = 2;
+        // Driver 2 wall snap (TeleOp.wallSnap): true = buttons as seen from the coach's box behind your own
+        // alliance wall (Y far wall, A own wall, X left, B right - the d-pad aim nudge's convention). false =
+        // the 8287b8c6 mapping, which is that rotated 180 deg (Y own, A far, X right, B left).
+        public static boolean WALL_SNAP_COACH_VIEW = true;
     }
 
     @Config
@@ -344,8 +348,8 @@ public final class SystemConstants {
         public static double FIELD_SIZE = 141.5;
         public static double ROBOT_LENGTH = 18;
         public static double ROBOT_WIDTH = 18;
-        public static double fieldx = 144;
-        public static double fieldy = 144;
+        public static double fieldx = 141.5;
+        public static double fieldy = 141.5;
         public static int yOffsetNectar = 0;
         public static int yOffsetPollen = 0;
         public static int xQuality = 10;

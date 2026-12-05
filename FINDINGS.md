@@ -2419,3 +2419,7 @@ through FTC Dashboard by tools/mechtune/feed_ab.py (randomised interleaved).
   SHOOT_FEED_POWER, as TeleOp does; every burst before this entry fed at INTAKE_FEED_POWER (1.0 unless set live).
 - Traces/scores: tools/mechtune/runs/burst6-0[1-3]-ship.csv, feed6-0[1-6]-*.csv, burst6_2026-12-04.jsonl,
   feed_ab_2026-12-04.jsonl.
+- **Reverted the same evening: SHOOT_FEED_POWER 1.0** (operator). The intake feeds the flywheel directly at 90 deg,
+  so the ball's entry speed is part of the launch (contact time, launch angle) and the regression samples were shot
+  at feed 1.0. Effect of feed speed on where a single ball lands: NOT measured. Keeping 0.6 would need the
+  regression re-recorded at 0.6. The knob stays (Dashboard-live).

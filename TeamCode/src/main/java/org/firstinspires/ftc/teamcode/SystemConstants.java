@@ -89,6 +89,11 @@ public final class SystemConstants {
         // alliance wall (Y far wall, A own wall, X left, B right - the d-pad aim nudge's convention). false =
         // the 8287b8c6 mapping, which is that rotated 180 deg (Y own, A far, X right, B left).
         public static boolean WALL_SNAP_COACH_VIEW = true;
+        // Field clamp (TeleOp.clampToField, 2026-12-04): odometry that puts the 15 x 18 in footprint more than
+        // WALL_CLAMP_TOL_IN outside the 141.5 in field is pulled back to touching the wall. TeleOp only (autos
+        // and TeleDriveProbe untouched). The telemetry 'wall' line counts how often it fires.
+        public static boolean WALL_CLAMP = true;
+        public static double WALL_CLAMP_TOL_IN = 1.0;
     }
 
     @Config

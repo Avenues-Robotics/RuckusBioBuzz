@@ -66,6 +66,7 @@ public class TeleOp extends OpMode {
     private boolean prevLeft, prevRight, prevUp, prevDown, prevOptions, prevShare;
     private boolean prevWallFar, prevWallOwn, prevWallLeft, prevWallRight;
     private String wallNote = "";
+    private int wallClamps;
     private double fieldCentricOffset;
     private boolean prevD1Options;
     private double lastForward, lastLeft, lastTurn;
@@ -133,6 +134,9 @@ public class TeleOp extends OpMode {
         }
         lastLoopNs = now;
         Pose pose = follower.pose();
+        if (mechanismsEnabled()) {   // not in TeleDriveProbe: its pose frame is not the field
+            pose = clampToField(pose);
+        }
         if (Config.telemetryEnabled()) {
             FieldView.publish(pose, predictor.predictPose(), alliance);
         }
@@ -327,6 +331,32 @@ public class TeleOp extends OpMode {
         gamepad2.rumbleBlips(1);
         wallNote = String.format(java.util.Locale.US, "snap %s = %.1f, heading %.0f deg (was %.1f, %.1f, %.0f deg)",
                 xWall ? "x" : "y", v, Math.toDegrees(h), was.x(), was.y(), Math.toDegrees(was.heading()));
+    }
+
+    /**
+     * Odometry can not put the robot through a wall: if the footprint (at the current heading) pokes more than
+     * WALL_CLAMP_TOL_IN outside the field, pull the pose back to touching it, per axis. Only fixes an error
+     * that points OUT of the field; it costs one loop of motion when it fires (the pose is the last update's).
+     */
+    private Pose clampToField(Pose p) {
+        if (!SystemConstants.TeleOp.WALL_CLAMP || !Double.isFinite(p.x()) || !Double.isFinite(p.y())
+                || !Double.isFinite(p.heading())) {
+            return p;
+        }
+        double field = SystemConstants.Zone.FIELD_SIZE;
+        double ex = halfExtentX(p.heading()), ey = halfExtentY(p.heading());
+        double x = Math.max(ex, Math.min(field - ex, p.x()));
+        double y = Math.max(ey, Math.min(field - ey, p.y()));
+        double tol = SystemConstants.TeleOp.WALL_CLAMP_TOL_IN;
+        if (Math.abs(x - p.x()) <= tol && Math.abs(y - p.y()) <= tol) {
+            return p;
+        }
+        Pose clamped = new Pose(x, y, p.heading());
+        follower.setPose(clamped);
+        wallClamps++;
+        wallNote = String.format(java.util.Locale.US, "clamp #%d: (%.1f, %.1f) -> (%.1f, %.1f)",
+                wallClamps, p.x(), p.y(), x, y);
+        return clamped;
     }
 
     /** Field-x half-extent (in) of the robot footprint at heading h: half length along h, half width across. */

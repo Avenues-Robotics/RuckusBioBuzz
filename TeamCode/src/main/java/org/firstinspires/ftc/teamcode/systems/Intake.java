@@ -45,6 +45,15 @@ public class Intake {
     }
 
     public void update(boolean leftBumper, boolean rightBumper) {
+        update(leftBumper, rightBumper, SystemConstants.Intake.INTAKE_FEED_POWER);
+    }
+
+    /** Feeding the shooter: intake at SHOOT_FEED_POWER (slower feed = the flywheel recovers between balls). */
+    public void shootFeed(boolean on) {
+        update(false, on, SystemConstants.Intake.SHOOT_FEED_POWER);
+    }
+
+    private void update(boolean leftBumper, boolean rightBumper, double feedPower) {
         if(leftBumper){
             currentState = intakeState.REJECT;
         }else if(rightBumper){
@@ -54,9 +63,9 @@ public class Intake {
         }
         double power = 0;
         if (currentState == intakeState.INTAKE) {
-            power = SystemConstants.Intake.INTAKE_FEED_POWER;
+            power = feedPower;
         } else if (currentState == intakeState.REJECT) {
-            power = -SystemConstants.Intake.INTAKE_FEED_POWER;
+            power = -feedPower;
         }
         if (SystemConstants.Intake.INTAKE_REVERSED) {
             power = -power;

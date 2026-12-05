@@ -431,9 +431,13 @@ public class MechanismTuner extends OpMode {
             }
         } else if (intakeSys != null && shootState != 0 && shootFeed) {
             // As TeleOp: the intake feeds while SHOOT holds, and idles (reject logic still live) otherwise.
-            intakeSys.update(false, shootState == 2);
+            intakeSys.shootFeed(shootState == 2);
         } else if (intakeSys != null && !"OFF".equals(intakeMode)) {
-            intakeSys.update("OUT".equals(intakeMode), "IN".equals(intakeMode));
+            if ("FEED".equals(intakeMode)) {
+                intakeSys.shootFeed(true);   // as TeleOp feeds the shooter (SHOOT_FEED_POWER) - mechtune burst
+            } else {
+                intakeSys.update("OUT".equals(intakeMode), "IN".equals(intakeMode));
+            }
         }
 
         if (color != null && (colorStream || sampleRemaining > 0) && !recorder.isRecording()
@@ -930,8 +934,8 @@ public class MechanismTuner extends OpMode {
                     message = "Intake unavailable: " + intakeError;
                     break;
                 }
-                if (!Arrays.asList("OFF", "IN", "OUT", "WATCH").contains(m)) {
-                    message = "intake mode= must be OFF, IN, OUT or WATCH.";
+                if (!Arrays.asList("OFF", "IN", "OUT", "WATCH", "FEED").contains(m)) {
+                    message = "intake mode= must be OFF, IN, OUT, WATCH or FEED.";
                     break;
                 }
                 intakeMode = m;

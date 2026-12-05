@@ -143,7 +143,7 @@ public final class AutoMechanisms {
             gateOpenMs += dtMs;
         }
         if (shooting) {
-            intake.update(false, shooter.shooting());
+            intake.shootFeed(shooter.shooting());
         } else {
             intake.update(false, intaking);
         }

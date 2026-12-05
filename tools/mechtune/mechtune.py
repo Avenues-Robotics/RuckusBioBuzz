@@ -959,7 +959,7 @@ def cmd_burst(args) -> int:
     nid = None
     try:
         send("servoPos", name="gate", pos=g_open)
-        send("intake", mode="IN")
+        send("intake", mode="FEED")   # SHOOT_FEED_POWER, as TeleOp (was IN = INTAKE_FEED_POWER before 2026-12-04)
         nid = post_note(f"BURST: gate OPEN, intake RUNNING, wheel at {int(args.target)}. Feed the {args.balls} "
                         f"{piece}; press Done when the last one is out (gate closes, intake stops).",
                         "action", "ack")

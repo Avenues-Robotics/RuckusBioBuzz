@@ -225,6 +225,11 @@ public final class SystemConstants {
     @Configurable
     public static class Intake {
         public static double INTAKE_FEED_POWER = 1.0;
+        // Intake power while the GATE IS OPEN (shooting), TeleOp + autos (2026-12-04). 6-ball bursts at 1200 ticks/s,
+        // P 450 / F 14.0, interleaved n=3/arm (+3 baseline at 1.0): feed 1.0 worst wheel speed 1060-1100 (dip
+        // 10.0-11.7%), the wheel never recovers between balls (motor saturated); feed 0.6 worst 1120-1140 (dip
+        // 5.0-6.7%), disturbed span ~0.8-0.9 s vs ~0.65 s. FINDINGS 2026-12-04 "6-ball rapid fire".
+        public static double SHOOT_FEED_POWER = 0.6;
         /** Flips BOTH motors: which way is "intake" vs "reject". */
         public static boolean INTAKE_REVERSED = false;
         /** Per-motor flips so the two rollers pull the same way (they fight if one is wrong). Mechanism Tuner, Intake direction tab. */

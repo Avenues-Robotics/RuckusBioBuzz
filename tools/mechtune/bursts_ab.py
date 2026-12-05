@@ -67,7 +67,7 @@ def hold_sd(t, v, t_first):
 
 def one(label, pidf):
     before = {n["id"] for n in get("/notes", since=0)["notes"]}
-    p = subprocess.Popen([sys.executable, MT, "burst", "pollen", "--target", str(int(TARGET)), "--balls", "4",
+    p = subprocess.Popen([sys.executable, MT, "burst", "pollen", "--target", str(int(TARGET)), "--balls", os.environ.get("BALLS", "4"),
                           "--pidf", pidf, "--label", label, "--timeout", "120", "--ready-timeout", "600",
                           "--confirmed-clear"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     open_seen = None

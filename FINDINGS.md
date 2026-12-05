@@ -2398,3 +2398,24 @@ So the drift was a bad gyro-bias calibration, not a drifting sensor: the bias is
 and at every TeleOp / auto INIT (PinpointGuard.begin -> resetPosAndIMU), and the robot must be still for it.
 Which calibration produced today's bias is unknown. Not tested: heading SCALE error while turning (a separate
 cause: hand-spin N turns back to a wall).
+
+## 2026-12-04 - 6-ball rapid fire: the flywheel is motor-limited, feed slower while shooting (SHOOT_FEED_POWER 0.6, shipped)
+
+Mechanism Tuner, field tiles, bursts at 1200 ticks/s, pollen PIDF (450, 0.1, 0, 14.0), 6 balls loaded per burst,
+battery 10.9-11.5 V minimum under load (12.5 V resting). mechtune burst + bursts_ab.py scoring; feed power set live
+through FTC Dashboard by tools/mechtune/feed_ab.py (randomised interleaved).
+- Why not more P: at P 450 / F 14 the motor is at full power once the wheel is ~3-4% under target (estimated from
+  the gains - the recorder has no motor-power column). Every 6-ball burst at feed 1.0 slides 1120 -> 1080 over
+  ~0.4 s and never recovers between balls, so balls 5-6 leave ~100 ticks/s slow - more than the regression's whole
+  30.8 -> 60.4 in span (1160 -> 1225). Matches 2026-11-24: P 650 no better than 450, P 900 chattered.
+- Baseline feed 1.0, n=3: dip 8.3 / 10.0 / 10.0%, back to 98% in 0.50-0.57 s.
+- A/B feed 1.0 vs 0.6, n=3/arm: worst wheel speed 1067 vs 1127 ticks/s (-60 [-86, -34], p=0.003, Welch df 4);
+  dip 11.1 vs 6.1% (+5.0 pts [2.8, 7.2], p=0.003); speed lost 41.6 vs 5.2 (p=0.003). Cost: disturbed span
+  (first <=1160 to last <=1160) 0.63-0.67 s vs 0.79-0.92 s. One 0.6 burst (feed6-06) never dipped below 95% and
+  its <=1160 span was 2.7 s - balls trickled or stuck: ASK the operator; a jam at 0.6 would argue for ~0.7-0.8.
+- Velocity reads in 20 ticks/s steps; n=3 is small, but the effect is ~3 quanta and every 0.6 burst beat every 1.0.
+- Shipped: Intake.SHOOT_FEED_POWER = 0.6 (new; intake power while the gate is open in TeleOp and the autos);
+  INTAKE_FEED_POWER (collecting) stays 1.0. Tool change (rule 9): mechtune burst now feeds in FEED mode =
+  SHOOT_FEED_POWER, as TeleOp does; every burst before this entry fed at INTAKE_FEED_POWER (1.0 unless set live).
+- Traces/scores: tools/mechtune/runs/burst6-0[1-3]-ship.csv, feed6-0[1-6]-*.csv, burst6_2026-12-04.jsonl,
+  feed_ab_2026-12-04.jsonl.

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Full robot hardware configuration, shipped inside the APK.
+
+    The SDK discovers any res/xml file whose root is <Robot type="FirstInspires-FTC"> and offers it
+    as a read-only configuration, so this survives a wiped hub and is version controlled with the
+    code it belongs to. Activate it from the Swerve Bring-Up dashboard ("Use built-in config") or
+    pick it in the Driver Station config list if you have one.
+
+    Read-only is deliberate: this is the known-good baseline to fall back to. To experiment with
+    ports, use "Write & activate" on the dashboard, which creates an editable copy on the hub.
+    That editable copy is swerve-only; it does not carry the mechanism devices below.
+
+    Names must match the hardwareMap.get() calls in code.
+
+    Control Hub (module 173):
+      Swerve names follow the CORNER Constants.java assigns them (sm#/ss# = pod index; pod 0 BR,
+      1 FR, 2 FL, 3 BL), not the port order. Mapped live 2026-11-14 by pulsing one device at a
+      time with the operator naming the corner (tools log: RUN_STATE.md / FINDINGS.md):
+        corner  motor          servo          encoder (Constants.podEncoderNames)
+        BR      sm0 port 3     ss0 port 3     se0 analog 0
+        FR      sm1 port 1     ss1 port 1     se2 analog 2
+        FL      sm2 port 0     ss2 port 2     se3 analog 3
+        BL      sm3 port 2     ss3 port 4     se1 analog 1
+      se0-se3            Axon absolute enc.  analog ports 0-3  (name = analog port number)
+      pollenTurretServo  pollen turret       servo port 5      (systems/turret)
+      pinpoint           goBILDA Pinpoint    I2C bus 0
+      (I2C bus 1 free: the intake color sensor was removed from the robot 2026-11-24)
+
+    Expansion Hub (module 2, the factory default address - check it if the hub was re-addressed):
+      intakeLeft         intake              motor port 0      (systems/intake)
+      pollenTurret       pollen flywheel     motor port 1      (systems/shooter)
+      nectarTurret       nectar flywheel     motor port 2      (systems/shooter) NOT PLUGGED IN (2026-11-14) -
+                                                               placeholder, Flywheel.java looks it up unconditionally
+      intakeRight        intake              motor port 3      (systems/intake)
+      scoopula           flower intake drop  servo port 0      (systems/scoopula) NOT MOUNTED (2026-11-14) - placeholder
+      turretGate         turret gate         servo port 1      (systems/gate)
+      nectarTurretServo  nectar turret       servo port 2      (systems/turret) NOT MOUNTED (2026-11-14) - placeholder
+
+    USB:
+      Webcam 1           Logitech webcam     Control Hub USB 3.0 port, serial 941980E0 (operator, 2026-11-23,
+                                             read off TeleOp telemetry)  (pipelines/PollenCamera,
+                                             SystemConstants.Camera.WEBCAM_NAME). A different camera has a
+                                             different serial: TeleOp then falls back to the first attached
+                                             webcam and shows its serial in telemetry.
+-->
+<Robot type="FirstInspires-FTC">
+    <LynxUsbDevice name="Control Hub Portal" serialNumber="(embedded)" parentModuleAddress="173">
+        <LynxModule name="Control Hub" port="173">
+            <Motor name="sm2" port="0" />
+            <Motor name="sm1" port="1" />
+            <Motor name="sm3" port="2" />
+            <Motor name="sm0" port="3" />
+            <ContinuousRotationServo name="ss1" port="1" />
+            <ContinuousRotationServo name="ss2" port="2" />
+            <ContinuousRotationServo name="ss0" port="3" />
+            <ContinuousRotationServo name="ss3" port="4" />
+            <Servo name="pollenTurretServo" port="5" />
+            <AnalogInput name="se0" port="0" />
+            <AnalogInput name="se1" port="1" />
+            <AnalogInput name="se2" port="2" />
+            <AnalogInput name="se3" port="3" />
+            <goBILDAPinpoint name="pinpoint" port="0" bus="0" />
+
+        </LynxModule>
+        <LynxModule name="Expansion Hub 2" port="2">
+            <Motor name="intakeLeft" port="0" />
+            <Motor name="pollenTurret" port="1" />
+            <Motor name="nectarTurret" port="2" />
+            <Motor name="intakeRight" port="3" />
+            <Servo name="scoopula" port="0" />
+            <Servo name="turretGate" port="1" />
+            <Servo name="nectarTurretServo" port="2" />
+        </LynxModule>
+    </LynxUsbDevice>
+    <Webcam name="Webcam 1" serialNumber="941980E0" />
+</Robot>

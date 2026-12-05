@@ -352,7 +352,7 @@ public final class SystemConstants {
     public static class Zone {
         public static double FIELD_SIZE = 141.5;
         public static double ROBOT_LENGTH = 18;
-        public static double ROBOT_WIDTH = 18;
+        public static double ROBOT_WIDTH = 15;   // was 18 until 2026-12-04; robot is 18 long x 15 wide (operator)
         public static double fieldx = 141.5;
         public static double fieldy = 141.5;
         public static int yOffsetNectar = 0;

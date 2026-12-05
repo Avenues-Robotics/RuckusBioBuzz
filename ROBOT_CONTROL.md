@@ -181,7 +181,7 @@ Then run `robot.py check`; it must exit 0.
 On a full BIOBUZZ field the fence comes from the field itself, not from two marked corners:
 
 - **Rect** = the perimeter (0..141.5 in both ways), or a sub-region the operator names. Its
-  meaning changes: it is the **wall**, and the robot's footprint (heading-aware, 18 × 18 in by
+  meaning changes: it is the **wall**, and the robot's footprint (heading-aware, 18 long × 15 wide in by
   default) must stay inside it, not just its centre.
 - **Keep-outs** = every obstacle in `TeamCode/.../field/biobuzz_field.json` - the two HIVE base
   rails and the four FLOWERS. That file is the visualizer's obstacle source too

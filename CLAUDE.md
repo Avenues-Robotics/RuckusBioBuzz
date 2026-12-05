@@ -219,7 +219,7 @@ footprint + heading indicator.
 - **Field fence (2026-10-01, never run on the robot yet):** `fieldFence x y
   headingDeg` writes an operator-measured FIELD pose (visualizer frame: x = 0
   red wall, y = 0 audience wall) into the Pinpoint and arms the perimeter as a
-  wall (footprint, heading-aware, default 18 × 18 in) plus every obstacle in
+  wall (footprint, heading-aware, default 18 × 15 in since 2026-12-04, was 18 × 18) plus every obstacle in
   `field/biobuzz_field.json` as a keep-out (same 4 in + 0.30 s·v margin and
   6 in taper, along the obstacle normal, robot = half-diagonal circle).
   Follower paths are sampled against keep-outs. A marked box behaves exactly as

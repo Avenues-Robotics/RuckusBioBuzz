@@ -2,7 +2,7 @@
 // From the repo root (zsh):
 //   O=$(mktemp -d); P=$O/src/org/firstinspires/ftc/teamcode; mkdir -p $P/helpers
 //   cp tools/swervetune/AimOffsetsCheck.java $P/ && cp TeamCode/src/main/java/org/firstinspires/ftc/teamcode/helpers/{AimOffsets,Alliance,HivePosition}.java $P/helpers/
-//   printf 'package org.firstinspires.ftc.teamcode;\npublic final class SystemConstants {\n public static class TeleOp { public static double AIM_STEP_IN = 1.0; public static double SPEED_STEP = 25; }\n public static class HivePosition { public static double RED_UP_X = 58, RED_UP_Y = 90, RED_DOWN_X = 58, RED_DOWN_Y = 52, BLUE_UP_X = 84, BLUE_UP_Y = 90, BLUE_DOWN_X = 84, BLUE_DOWN_Y = 52, HALF_Y = 71, HALF_Y_HYSTERESIS_IN = 4; }\n}\n' > $P/SystemConstants.java
+//   printf 'package org.firstinspires.ftc.teamcode;\npublic final class SystemConstants {\n public static class TeleOp { public static double AIM_STEP_IN = 1.0; public static double SPEED_STEP = 18; }\n public static class HivePosition { public static double RED_UP_X = 61, RED_UP_Y = 85, RED_DOWN_X = 56, RED_DOWN_Y = 40, BLUE_UP_X = 85, BLUE_UP_Y = 101.5, BLUE_DOWN_X = 90, BLUE_DOWN_Y = 53, HALF_Y = 71, HALF_Y_HYSTERESIS_IN = 4; }\n}\n' > $P/SystemConstants.java
 //   J="/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin"
 //   "$J/javac" -nowarn -d $O/out -sourcepath "$O/src:$PWD/third_party/PedroPathing/core/src/main/java" $P/AimOffsetsCheck.java && "$J/java" -cp $O/out org.firstinspires.ftc.teamcode.AimOffsetsCheck
 // (The stub SystemConstants carries only the fields AimOffsets / HivePosition read - the real one needs the
@@ -57,18 +57,26 @@ public final class AimOffsetsCheck {
         r = AimOffsets.coachRight(new Pose(120, 90, 0), new Pose(84, 90), Alliance.BLUE);          // blue, own side, shooting -x
         check(Math.abs(r[0]) < 1e-9 && Math.abs(r[1] - 1) < 1e-9, "blue near side: right = +y, got " + r[0] + "," + r[1]);
 
-        // 3. Accumulation is a fixed field vector judged from the LAST SHOT: two RIGHT presses from (30, 52) red.
+        // 3. Accumulation is a fixed field vector judged from the LAST SHOT (not where the robot is now): two RIGHT
+        //    presses from a red shot at (30, 52) = 2 x AIM_STEP_IN along coachRight from THAT pose to its hive
+        //    (expected values follow the stub's hive points - since 2026-12-04 no longer hand-picked to be axis-aligned).
+        Pose shot = new Pose(30, 52, 0);
+        double[] rs = AimOffsets.coachRight(shot, HivePosition.target(shot, Alliance.RED), Alliance.RED);
+        double st = SystemConstants.TeleOp.AIM_STEP_IN;
         AimOffsets o = new AimOffsets();
-        o.nudgeLateral(1, new Pose(30, 52, 0), new Pose(100, 100, 0), Alliance.RED);
-        o.nudgeLateral(1, new Pose(30, 52, 0), new Pose(100, 100, 0), Alliance.RED);
-        check(Math.abs(o.goalDx()) < 1e-9 && Math.abs(o.goalDy() + 2.0) < 1e-9 && o.lateralClicks() == 2,
-                "2 RIGHT from the last shot = (0, -2) in, got " + o.goalDx() + "," + o.goalDy());
-        o.nudgeLateral(-1, null, new Pose(30, 52, 0), Alliance.RED);   // no shot yet: judged from where the robot is
-        check(Math.abs(o.goalDy() + 1.0) < 1e-9 && o.lateralClicks() == 1, "1 LEFT back: (0, -1), got " + o.goalDy());
+        o.nudgeLateral(1, shot, new Pose(100, 100, 0), Alliance.RED);
+        o.nudgeLateral(1, shot, new Pose(100, 100, 0), Alliance.RED);
+        check(Math.abs(o.goalDx() - 2 * st * rs[0]) < 1e-9 && Math.abs(o.goalDy() - 2 * st * rs[1]) < 1e-9
+                && o.lateralClicks() == 2 && rs[1] < 0,
+                "2 RIGHT from the last shot = 2 x " + rs[0] + "," + rs[1] + ", got " + o.goalDx() + "," + o.goalDy());
+        o.nudgeLateral(-1, null, shot, Alliance.RED);   // no shot yet: judged from where the robot is
+        check(Math.abs(o.goalDx() - st * rs[0]) < 1e-9 && Math.abs(o.goalDy() - st * rs[1]) < 1e-9
+                && o.lateralClicks() == 1, "1 LEFT back to 1 x right, got " + o.goalDx() + "," + o.goalDy());
         o.nudgeSpeed(1);
         o.nudgeSpeed(1);
         o.nudgeSpeed(-1);
-        check(Math.abs(o.speedOffset() - 25) < 1e-9 && o.speedClicks() == 1, "speed +2 -1 steps = +25, got " + o.speedOffset());
+        check(Math.abs(o.speedOffset() - SystemConstants.TeleOp.SPEED_STEP) < 1e-9 && o.speedClicks() == 1,
+                "speed +2 -1 steps = +1 x SPEED_STEP, got " + o.speedOffset());
         o.reset();
         check(o.goalDx() == 0 && o.goalDy() == 0 && o.speedOffset() == 0, "reset");
 

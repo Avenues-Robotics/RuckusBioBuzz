@@ -429,9 +429,18 @@ public class TeleOp extends OpMode {
             fieldCentricOffset = 0;
             holdTargetRad = Double.NaN;
             relocalizeDone = true;
+            // Operator 2026-12-04: relocalize resets EVERY offset - driver 2's aim shift (it cancels odometry
+            // drift, which relocalize just removed) and speed offset too. Wall snap (D2) does not.
+            boolean hadAimOffsets = offsets.lateralClicks() != 0 || offsets.speedClicks() != 0
+                    || offsets.goalDx() != 0 || offsets.goalDy() != 0;
+            offsets.reset();
             gamepad1.rumble(400);
-            relocalizeNote = String.format(java.util.Locale.US, "set to (%.1f, %.1f, %.0f deg), was (%.1f, %.1f, %.0f deg)",
-                    spot.x(), spot.y(), Math.toDegrees(spot.heading()), pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+            if (hadAimOffsets) {
+                gamepad2.rumble(400);
+            }
+            relocalizeNote = String.format(java.util.Locale.US, "set to (%.1f, %.1f, %.0f deg), was (%.1f, %.1f, %.0f deg)%s",
+                    spot.x(), spot.y(), Math.toDegrees(spot.heading()), pose.x(), pose.y(), Math.toDegrees(pose.heading()),
+                    hadAimOffsets ? "; aim offsets cleared" : "");
         }
         if (turretParked && !held && sinceRelocalizeRelease.seconds() >= SystemConstants.TeleOp.RESET_TIMER_SEC) {
             turretParked = false;

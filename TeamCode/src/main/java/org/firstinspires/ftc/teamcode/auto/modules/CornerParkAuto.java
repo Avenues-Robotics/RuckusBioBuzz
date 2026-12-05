@@ -74,8 +74,15 @@ public abstract class CornerParkAuto extends OpMode {
             follower.setPose(startPose());
         }
         telemetry.addData("Pinpoint", pinpointGuard.status());
-        telemetry.addData("Place", alliance() + " corner " + fmt(startPose())
-                + ": touching BOTH walls, 4 POLLEN touching the robot, then INIT and do not touch it");
+        // Operator flow (2026-12-04): INIT with the robot sitting still (turret goes to 0.8 and holds - the Axon is
+        // powered from here on), wait for Pinpoint OK, THEN shove it into the corner. Moving it after OK is fine:
+        // start() sets the start pose again. Moving it BEFORE OK spoils the gyro bias (FINDINGS 2026-12-04).
+        telemetry.addData("Place", pinpointGuard.status().startsWith("OK")
+                ? "NOW shove it into the " + alliance() + " corner " + fmt(startPose())
+                        + ", facing the hives, touching BOTH walls, 4 POLLEN touching it"
+                : pinpointGuard.status().startsWith("NOT READY")
+                        ? "Pinpoint FAILED - press STOP and INIT again, robot still"
+                        : "WAIT - keep the robot still until Pinpoint says OK, then place it");
         telemetry.addData("Start delay (s)", startDelayS());
         telemetry.update();
     }

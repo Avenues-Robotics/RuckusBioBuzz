@@ -21,11 +21,9 @@
         <LynxModule name="Expansion Hub 2" port="2">
             <Motor name="intakeLeft" port="0" />
             <Motor name="pollenTurret" port="1" />
-            <Motor name="nectarTurret" port="2" />
             <Motor name="intakeRight" port="3" />
             <Servo name="scoopula" port="0" />
             <Servo name="turretGate" port="1" />
-            <Servo name="nectarTurretServo" port="2" />
         </LynxModule>
     </LynxUsbDevice>
     <Webcam name="Webcam 1" serialNumber="941980E0" />

@@ -27,15 +27,7 @@ public class Intake {
         intakeRight = hardwareMap.get(DcMotor.class, "intakeRight");
         intakeLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         intakeRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        // No color sensor (operator 2026-11-24: not on the robot, ever). Its read cost 7.3 ms each, 15 reads/s, in
-        // every loop of every OpMode (blue auto loop-time log), on a device that was not plugged in. Reject is
-        // the driver's left bumper only; ColorCheck's rule stays for the Mechanism Tuner.
-
-        // Per-motor direction is SystemConstants.Intake.INTAKE_LEFT/RIGHT_REVERSED, applied in update()
-        // (not setDirection) so a live edit from the Mechanism Tuner takes effect without a rebuild.
     }
-
-    /** Runtime alliance change; only the Mechanism Tuner needs it (OpModes pass it to the constructor). */
     public void setAlliance(Alliance alliance) {
         this.alliance = alliance;
     }
@@ -47,8 +39,6 @@ public class Intake {
     public void update(boolean leftBumper, boolean rightBumper) {
         update(leftBumper, rightBumper, SystemConstants.Intake.INTAKE_FEED_POWER);
     }
-
-    /** Feeding the shooter: intake at SHOOT_FEED_POWER (slower feed = the flywheel recovers between balls). */
     public void shootFeed(boolean on) {
         update(false, on, SystemConstants.Intake.SHOOT_FEED_POWER);
     }
@@ -82,12 +72,7 @@ public class Intake {
             lastSign = sign;
             lastDriveNanos = now;
         }
-
         intakeLeft.setPower(powerL);
         intakeRight.setPower(powerR);
-
     }
-
-
-
 }

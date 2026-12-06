@@ -12,8 +12,7 @@
     --text: #e8eaed;
     --muted: #9aa0a8;
     --robot: #38bdf8;
-    --pred: #f59e0b;
-    --zone: #22c55e;
+    --good: #22c55e;
     --bad: #ef4444;
   }
   * { box-sizing: border-box; }
@@ -77,9 +76,9 @@
   .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
   .row { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
   .row span:first-child { color: var(--muted); }
-  .zone-state { font-size: 20px; font-weight: 700; }
-  .zone-state.in { color: var(--zone); }
-  .zone-state.out { color: var(--bad); }
+  .big-state { font-size: 20px; font-weight: 700; }
+  .big-state.in { color: var(--good); }
+  .big-state.out { color: var(--bad); }
   .hint { color: var(--muted); font-size: 13px; }
   .tabs { display: flex; gap: 4px; }
   .tabs button {
@@ -114,26 +113,13 @@
   <div class="field-wrap"><canvas id="field"></canvas></div>
   <aside>
     <div class="card">
-      <h2>Shooting zone</h2>
-      <div id="zone" class="zone-state out">–</div>
-      <div class="hint" id="zoneDetail">Predicted pose</div>
-    </div>
-    <div class="card">
       <h2><span class="swatch" style="background:var(--robot)"></span>Robot</h2>
       <div class="row"><span>x</span><span id="rx">–</span></div>
       <div class="row"><span>y</span><span id="ry">–</span></div>
       <div class="row"><span>heading</span><span id="rh">–</span></div>
     </div>
-    <div class="card">
-      <h2><span class="swatch" style="background:var(--pred)"></span>Predicted <span id="pms"></span></h2>
-      <div class="row"><span>x</span><span id="px">–</span></div>
-      <div class="row"><span>y</span><span id="py">–</span></div>
-      <div class="row"><span>heading</span><span id="ph">–</span></div>
-    </div>
     <div class="card hint">
-      Run the <b>TeleOp</b> OpMode to see the robot. Green cells are the pollen shooting zone exactly as the
-      shooter reads it (<code>SystemConstants.Zone.mapPollen</code>, red frame, turned 180° for blue); the
-      outlined cell is where the predicted pose is.
+      Run the <b>TeleOp</b> OpMode to see the robot.
     </div>
   </aside>
 </main>
@@ -146,7 +132,7 @@
   <aside>
     <div class="card">
       <h2>Pollen</h2>
-      <div id="camBest" class="zone-state out">–</div>
+      <div id="camBest" class="big-state out">–</div>
       <div class="hint" id="camBestDetail"></div>
     </div>
     <div class="card">
@@ -202,52 +188,6 @@
     const X = (x) => x / F * S;
     const Y = (y) => (1 - y / F) * S;
 
-    // Shooting zone = SystemConstants.Zone.mapPollen as ZoneCheck reads it: row y, column x, cells of
-    // F/nx by F/ny in the RED frame; blue rotates it 180 deg about the field centre; zoneMirror adds the copy
-    // flipped top-to-bottom for the far hive end. The cell the predicted
-    // pose is in (the one the shooter decides on) is outlined.
-    if (state.zoneMap) {
-      const nx = state.zoneNx, ny = state.zoneNy, cw = F / nx, ch = F / ny, blue = state.alliance === "BLUE";
-      const cellRect = (x, y) => {
-        let x0 = x * cw, y0 = y * ch;
-        if (blue) { x0 = F - (x + 1) * cw; y0 = F - (y + 1) * ch; }
-        return [X(x0), Y(y0 + ch), X(x0 + cw) - X(x0), Y(y0) - Y(y0 + ch)];
-      };
-      ctx.fillStyle = "rgba(34, 197, 94, 0.28)";
-      ctx.strokeStyle = css("--zone");
-      ctx.lineWidth = Math.max(1, S / 600);
-      state.zoneMap.forEach((row, y) => row.forEach((v, x) => {
-        if (!v) return;
-        const r = cellRect(x, y);
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
-        ctx.strokeRect(r[0], r[1], r[2], r[3]);
-        if (state.zoneMirror) {   // the far hive end's copy, flipped top-to-bottom (Zone.MIRROR_FAR_HALF)
-          const m = cellRect(x, ny - 1 - y);
-          ctx.fillRect(m[0], m[1], m[2], m[3]);
-          ctx.strokeRect(m[0], m[1], m[2], m[3]);
-        }
-      }));
-      if (state.predCell) {
-        const [cx, cy] = state.predCell;
-        if (cx >= 0 && cy >= 0 && cx < nx && cy < ny) {
-          const r = cellRect(cx, cy);
-          ctx.strokeStyle = state.predInZone ? css("--zone") : css("--bad");
-          ctx.lineWidth = Math.max(3, S / 250);
-          ctx.strokeRect(r[0], r[1], r[2], r[3]);
-        }
-      }
-    }
-
-    ctx.setLineDash([S / 120, S / 160]);
-    ctx.strokeStyle = css("--pred");
-    ctx.lineWidth = Math.max(2, S / 350);
-    ctx.beginPath();
-    ctx.moveTo(X(state.x), Y(state.y));
-    ctx.lineTo(X(state.px), Y(state.py));
-    ctx.stroke();
-
-    robot(state.px, state.py, state.ph, css("--pred"), "rgba(245, 158, 11, 0.18)", X, Y, S, true);
-    ctx.setLineDash([]);
     robot(state.x, state.y, state.h, css("--robot"), "rgba(56, 189, 248, 0.30)", X, Y, S, false);
   }
 
@@ -283,21 +223,6 @@
     $("rx").textContent = f1(state.x);
     $("ry").textContent = f1(state.y);
     $("rh").textContent = deg(state.h).toFixed(1) + "°";
-    $("px").textContent = f1(state.px);
-    $("py").textContent = f1(state.py);
-    $("ph").textContent = deg(state.ph).toFixed(1) + "°";
-    $("pms").textContent = "(" + Math.round(state.predictMs) + " ms)";
-    const zone = $("zone");
-    if (state.zoneMap) {
-      zone.textContent = state.predInZone ? "IN ZONE" : "OUT OF ZONE";
-      zone.className = "zone-state " + (state.predInZone ? "in" : "out");
-      $("zoneDetail").textContent = state.alliance + " · predicted pose (what the shooter uses) · robot now: " +
-        (state.inZone ? "in" : "out") + " · cell " + state.predCell[0] + ", " + state.predCell[1];
-    } else {
-      zone.textContent = "–";
-      zone.className = "zone-state out";
-      $("zoneDetail").textContent = "No zone from this OpMode";
-    }
     draw();
   }
 
@@ -345,7 +270,7 @@
       const s = await (await fetch("/field/camera", { cache: "no-store" })).json();
       const best = s.best;
       $("camBest").textContent = !s.live ? "NO CAMERA" : best ? "~" + best.balls + " BALL" + (best.balls === 1 ? "" : "S") : "NONE SEEN";
-      $("camBest").className = "zone-state " + (s.live && best ? "in" : "out");
+      $("camBest").className = "big-state " + (s.live && best ? "in" : "out");
       $("camBestDetail").textContent = best
         ? "steer " + best.steer + " · centre " + best.cx + ", " + best.cy + " px · " + best.area + " px²" : "";
       $("camClumps").textContent = s.clumps ?? "–";
@@ -355,7 +280,7 @@
       $("camAge").textContent = s.ageMs !== undefined ? s.ageMs + " ms" + (s.stale ? " (stale)" : "") : "–";
     } catch (e) {
       $("camBest").textContent = "NO CAMERA";
-      $("camBest").className = "zone-state out";
+      $("camBest").className = "big-state out";
     }
     statTimer = setTimeout(pollCam, 500);
   }

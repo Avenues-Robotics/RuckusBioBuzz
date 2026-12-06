@@ -62,7 +62,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 ├── Config.java / DevOpModes.java   Config.branch 1 or 2 (comp; 2 also skips telemetry + /field) hides every OpMode except tele/TeleOp and the
 │                                        visualizer autos in auto/ (still @TeleOp/@Autonomous). Dev OpModes carry no annotation:
 │                                        add new ones to DevOpModes.register, or they show in comp
-├── SystemConstants.java                every mechanism / TeleOp / zone / field tunable, one nested @Config +
+├── SystemConstants.java                every mechanism / TeleOp / field tunable, one nested @Config +
 │                                        @Configurable class per subsystem (Dashboard + Panels groups). The
 │                                        mechtune.py export splices here. Pedro stays in pedroPathing/Constants.java,
 │                                        auto poses stay in the generated auto/*.java (configs/ removed 2026-11-05)
@@ -79,7 +79,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-12-02; class javadoc removed 2026-12-02, see init_loop telemetry):
 │                                         D1 LT intake / LB reverse / RT shoot (gate opens once the flywheel is at the regression target, 2026-12-03) / RB scoopula / Y (SCUF right paddle) or SHARE relocalize (also clears D2's aim + speed offsets, 2026-12-04),
 │                                         D1 or D2 alliance at init (X blue, B red), D2 wall snap REMOVED 2026-12-05, relocalize corner red (7.5, 132.5, 270) / blue (134, 9, 90) 2026-12-05, aim offsets + SHOOTER LOCK (turret forward,
-│                                         heading auto-aims, no zone); odometry clamped to inside the field (SystemConstants.TeleOp.WALL_CLAMP, 15 x 18 in footprint, 1 in tolerance); no auto pose (PoseStorage empty) = start at the alliance auto START_STEP (or the relocalize corner, SystemConstants.TeleOp.NO_AUTO_START_CORNER), 2026-12-04; in-zone auto-shoot REMOVED 2026-12-03 (Shooter autoFires only on an auto's Shoot event); FIELD_CENTRIC: the SystemConstants comment says ON since 2026-12-03 but the code is `false` (8e9f95d) - Dashboard-live, check before a match
+│                                         heading auto-aims); odometry clamped to inside the field (SystemConstants.TeleOp.WALL_CLAMP, 15 x 18 in footprint, 1 in tolerance); no auto pose (PoseStorage empty) = start at the alliance auto START_STEP (or the relocalize corner, SystemConstants.TeleOp.NO_AUTO_START_CORNER), 2026-12-04; auto-shoot REMOVED (in-zone 2026-12-03, the autos' Shoot-event autoFire 2026-12-05): the gate opens only on D1 RT; FIELD_CENTRIC: the SystemConstants comment says ON since 2026-12-03 but the code is `false` (8e9f95d) - Dashboard-live, check before a match
 ├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
 │   ├── {Red,Blue}CornerPark.java      park-only autos (2026-12-04): corner start -> LOADING ZONE, no mechanisms (modules/CornerParkAuto, G304 legality in its javadoc)
 │   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos
@@ -88,12 +88,12 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   └── visualizerAutos/*.pp             visualizer sources: Red/BlueSoloAuto.pp (rebuilt from the Java 2026-11-15, export reproduces
 │                                        the autos token-for-token; BLUE is NOT a pure mirror). A re-export drops the hand-wiring
 │                                        (AutoMechanisms, AutoConstants durations, eventDone hook): transplant statics + buildPaths only
-├── modules/                             compute only, no hardware: predictiveAiming, shootingRegression, zoneCheck
+├── modules/                             compute only, no hardware: predictiveAiming, shootingRegression (zoneCheck + the zone map REMOVED 2026-12-05)
 ├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03)
 ├── helpers/                             HivePosition, Alliance, PoseStorage (autos clear at init + save in stop(), TeleOp init take()s it once),
 │                                        AimOffsets (driver 2's coach-perspective aim shift + flywheel offset; host check AimOffsetsCheck.java)
 ├── field/biobuzz_field.json             BIOBUZZ obstacles - ONE source: the visualizer imports it, the bring-up field fence loads it
-├── fieldview/                           http://192.168.43.1:8080/field - live field, robot, predicted pose, zone (TeleOp publishes at 20 Hz);
+├── fieldview/                           http://192.168.43.1:8080/field - live field, robot, predicted pose (TeleOp publishes at 20 Hz);
 │                                        Camera tab = CameraFeed JPEG of the webcam after PollenDetectionPipeline (/field/camera.jpg)
 ├── diagnostics/                         PreMatchSystemCheck (drive response, then every mechanism), motorbreakin
 ├── diagnostics/tests/                   blobDetectionTest, colorTunerTest, rangeTest, spinUpTest
@@ -102,7 +102,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 ├── diagnostics/tuning/                  DIAGNOSTIC ONLY — "Mechanism Tuner" OpMode + /tune dashboard (+ /tune/qual one-day qual page:
 │                                         relocalize + Park turret (Turret.RESET_POSE, as TeleOp relocalize), hive end nudged X (in front) / Y (beside) then copied to all four (hiveNudge, hiveFromOne; ray solve still on the backend), Mirror RED <-> BLUE, regression follow; hive/regression apply LIVE, not restored on STOP): flywheel PIDF
 │                                         (step / kick / shot recovery / ff sweep, step-trial overlay), shooter gate
-│                                         sequence + idle fraction, turrets (+offsets), gate, scoopula (CR: nudge, time each move with Arrived, test, holds), intake color + brake, intake motor direction, intake break-in, shooting-zone map editor (shows the robot's live cell);
+│                                         sequence + idle fraction, turrets (+offsets), gate, scoopula (CR: nudge, time each move with Arrived, test, holds), intake color + brake, intake motor direction, intake break-in;
 │                                         app-level operator banners (/tune/notify, notify.js - also on /swerve)
 ├── diagnostics/swerve/                  DIAGNOSTIC ONLY — never ships
 │   ├── SwerveBringUp.java               (~193 KB) bring-up OpMode + HTTP server

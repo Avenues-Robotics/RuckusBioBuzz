@@ -12,7 +12,7 @@ library only. See MECHANISM_TUNING_TASK.md at repo root for the procedure this s
     python mechtune.py say "TEXT"                  info-only note, no answer needed
     python mechtune.py clear                       dismiss every open note
 
-  Flywheels (wheel = pollen | nectar). Anything that spins needs --confirmed-clear: the operator
+  Flywheel (wheel = pollen). Anything that spins needs --confirmed-clear: the operator
   has confirmed hands and pieces are clear of the wheel (ask them first).
     python mechtune.py spin WHEEL VEL --confirmed-clear
     python mechtune.py off [WHEEL]
@@ -366,7 +366,7 @@ def run_shot(wheel: str, target: float, i: int, n: int, timeout: float) -> dict 
         send("fly", wheel=wheel, vel=target)
     s = wait_armed(wheel, 15.0)
     count = s["eventCount"]
-    piece = "POLLEN" if wheel == "pollen" else "NECTAR"
+    piece = "POLLEN"
     nid = post_note(f"Feed ONE {piece} into the {wheel.upper()} turret now (shot {i}/{n}).",
                     "action", f"shot:{wheel}")
     print(f"[asked operator #{nid}] shot {i}/{n}", flush=True)
@@ -420,7 +420,7 @@ def set_pidf(wheel: str, coeffs: list[float]) -> None:
 # Exported values live in SystemConstants.java (one nested @Config class per mechanism, field names
 # unique across the file), except group "regression", which goes to modules/ShootingRegression.java
 # (each entry carries its file); --only filters on the export entry's group.
-FILE_KEYS = ("flywheel", "turret", "intake", "gate", "scoopula", "shooter", "ColorCheck", "zone",
+FILE_KEYS = ("flywheel", "turret", "intake", "gate", "scoopula", "shooter", "ColorCheck",
              "regression", "hive")
 
 
@@ -827,7 +827,7 @@ def cmd_rapidfire(args) -> int:
     need_clear(args)
     count = state()["eventCount"]
     send("fly", wheel=args.wheel, vel=args.target)
-    piece = "POLLEN" if args.wheel == "pollen" else "NECTAR"
+    piece = "POLLEN"
     nid = post_note(f"RAPID FIRE: {args.wheel.upper()} wheel holding {int(args.target)} ticks/s. Fire as many "
                     f"{piece} as you like. Press Done when finished and the wheel stops.", "action", "ack")
     print(f"[asked operator #{nid}] rapid fire at {args.target:.0f}", flush=True)
@@ -932,7 +932,7 @@ def cmd_burst(args) -> int:
     send("intake", mode="OFF")
     send("fly", wheel=args.wheel, vel=args.target)
     wait_armed(args.wheel, 15.0)
-    piece = "POLLEN" if args.wheel == "pollen" else "NECTAR"
+    piece = "POLLEN"
     # Nothing feeds until the operator says GO (2026-11-15: opening at once fired a staged piece).
     go = post_note(f"BURST READY: wheel at {int(args.target)}, gate CLOSED, intake OFF. Load {args.balls} {piece} "
                    f"where the intake will take them, hands clear, then press Done = GO (gate opens, intake runs).",
@@ -1220,13 +1220,13 @@ def main(argv: list[str]) -> int:
     sub.add_parser("clear").set_defaults(fn=cmd_clear)
 
     def wheel(p):
-        p.add_argument("wheel", choices=["pollen", "nectar"])
+        p.add_argument("wheel", choices=["pollen"])
 
     def clear(p):
         p.add_argument("--confirmed-clear", action="store_true")
 
     p = sub.add_parser("spin"); wheel(p); p.add_argument("vel", type=float); clear(p); p.set_defaults(fn=cmd_spin)
-    p = sub.add_parser("off"); p.add_argument("wheel", nargs="?", choices=["pollen", "nectar", "both"]); p.set_defaults(fn=cmd_off)
+    p = sub.add_parser("off"); p.add_argument("wheel", nargs="?", choices=["pollen", "both"]); p.set_defaults(fn=cmd_off)
     p = sub.add_parser("pidf"); wheel(p)
     for k in "pidf":
         p.add_argument(k, type=float)

@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.systems;
 
 import org.firstinspires.ftc.teamcode.SystemConstants;
+import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.PwmControl;
@@ -11,32 +12,29 @@ import org.firstinspires.ftc.teamcode.helpers.Alliance;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.teamcode.helpers.HivePosition;
 import org.firstinspires.ftc.teamcode.modules.Cache;
-import org.firstinspires.ftc.teamcode.modules.PredictiveAiming;
+
 import com.qualcomm.robotcore.hardware.Gamepad;
 
 public class Turret {
     // Tunables (centers, limits, gear ratios, offsets, PWM, unwind): SystemConstants.Turret.
 
-    private final PredictiveAiming predictor;
+    private final Follower follower;
     private Alliance alliance;
 
     private final TurretServo pollenTurret;
-    private final TurretServo nectarTurret;
     private final HivePosition hivePosition;
     private static Gamepad gamepad = null;
 
     private boolean pollenAimed;
-    private boolean nectarAimed;
-    /** Auto pre-aim: aim from this robot pose (a path's end pose) instead of the live lead pose; null = live. */
+    /** Auto pre-aim: aim from this robot pose (a path's end pose) instead of the live pose; null = live. */
     private Pose aimPose;
     /** TeleOp driver 2 (helpers/AimOffsets): field-frame shift of the aim point, inches. 0, 0 = the hive. */
     private double goalOffsetX;
     private double goalOffsetY;
-    /** TeleOp shooter lock: both turrets held straight ahead (theta 0); the driver aims the robot instead. */
+    /** TeleOp shooter lock: the turret held straight ahead (theta 0); the driver aims the robot instead. */
     private boolean lockForward;
     /** Which hive end is targeted (HivePosition.upper, with hysteresis); null until the first goal() call. */
     private Boolean upperHive;
-    private double lastLeadS;
 
     public class aimer {
         public double theta;
@@ -54,14 +52,12 @@ public class Turret {
         }
     }
 
-    public Turret(HardwareMap hardwareMap, PredictiveAiming predictor, HivePosition hivePosition, Alliance alliance, Gamepad gamepad) {
-        this.predictor = predictor;
+    public Turret(HardwareMap hardwareMap, Follower follower, HivePosition hivePosition, Alliance alliance, Gamepad gamepad) {
+        this.follower = follower;
         this.alliance = alliance;
         this.gamepad = gamepad;
         pollenTurret = new TurretServo(hardwareMap.get(Servo.class, "pollenTurretServo"),
                 limit(SystemConstants.Turret.POLLEN_TURRET_START, SystemConstants.Turret.POLLEN_TURRET_MIN, SystemConstants.Turret.POLLEN_TURRET_MAX));
-        nectarTurret = new TurretServo(hardwareMap.get(Servo.class, "nectarTurretServo"),
-                limit(SystemConstants.Turret.NECTAR_TURRET_START, SystemConstants.Turret.NECTAR_TURRET_MIN, SystemConstants.Turret.NECTAR_TURRET_MAX));
         this.hivePosition = hivePosition;
     }
 
@@ -69,21 +65,15 @@ public class Turret {
     public void update(){
         pollenAimed = pollenTurret.track(lockForward ? 0 : aimPollen().theta, SystemConstants.Turret.POLLEN_TURRET_CENTER, SystemConstants.Turret.POLLEN_TURRET_REVERSED, SystemConstants.Turret.POLLEN_TURRET_GEAR_RATIO,
                 SystemConstants.Turret.POLLEN_TURRET_MIN, SystemConstants.Turret.POLLEN_TURRET_MAX);
-        // Unmounted nectar side (SystemConstants.Shooter.NECTAR_MOUNTED false): no servo writes to an empty port.
-        // Shooter.nectarReady counts it ready regardless.
-        nectarAimed = SystemConstants.Shooter.NECTAR_MOUNTED
-                && nectarTurret.track(lockForward ? 0 : aimNectar().theta, SystemConstants.Turret.NECTAR_TURRET_CENTER, SystemConstants.Turret.NECTAR_TURRET_REVERSED, SystemConstants.Turret.NECTAR_TURRET_GEAR_RATIO,
-                SystemConstants.Turret.NECTAR_TURRET_MIN, SystemConstants.Turret.NECTAR_TURRET_MAX);
         if (aimPose != null) {   // aimed at where the robot WILL be, not where it is: never a reason to fire
             pollenAimed = false;
-            nectarAimed = false;
         }
     }
 
     /**
      * Autos only (AutoMechanisms): aim from {@code robotPose} - the end pose of the path being followed - instead
      * of the live pose, so the turret holds one robot-relative angle through the path (no unwinds in transit)
-     * and arrives aimed. While set, pollenAimed / nectarAimed are false. null = live tracking (TeleOp always).
+     * and arrives aimed. While set, pollenAimed is false. null = live tracking (TeleOp always).
      */
     public void setAimPose(Pose robotPose) {
         aimPose = robotPose;
@@ -95,7 +85,7 @@ public class Turret {
         goalOffsetY = dy;
     }
 
-    /** TeleOp shooter lock: true holds both turrets straight ahead. */
+    /** TeleOp shooter lock: true holds the turret straight ahead. */
     public void setLockForward(boolean lock) {
         lockForward = lock;
     }
@@ -104,7 +94,6 @@ public class Turret {
      * Where the shooter aims for a robot at {@code robot}: the hive end the shipped rule picks, plus the goal offset.
      * The end only changes once the robot is HALF_Y_HYSTERESIS_IN past the half line (HivePosition.upper): with
      * the bare y < HALF_Y rule, a lead pose (velocity-noisy) near y 71 flicked the turret between the two ends.
-     * No auto shoots within 15 in of the line, so the autos aim exactly as before.
      */
     public Pose goal(Pose robot) {
         upperHive = HivePosition.upper(robot, upperHive);
@@ -113,85 +102,32 @@ public class Turret {
     }
 
     public boolean unwinding(){
-        return pollenTurret.unwinding() || nectarTurret.unwinding();
+        return pollenTurret.unwinding();
     }
-    public aimer aimNectar() {
-        return aimFrom(turretPose(SystemConstants.Turret.nectarTurretOffset));
-    }
-
     public aimer aimPollen() {
         return aimFrom(turretPose(SystemConstants.Turret.pollenTurretOffset));
     }
 
-    /**
-     * Turret position on the field: the live lead pose, or the pre-aim pose with the same offset applied.
-     * Live, the heading is also led by HEADING_LEAD_MS of the measured turn rate: the position lead
-     * (PREDICT_MS) is for the shot on the move, and nothing made up for the turret servo lagging behind a
-     * turning robot (at 100 deg/s turning, each 10 ms of lag is 1 deg of aim error).
-     */
+    /** Turret position on the field: its offset applied to the live pose, or to the pre-aim pose. */
     private Pose turretPose(double[] offset) {
-        if (aimPose == null) {
-            Pose lead = sotmLead(offset);
-            double heading = lead.heading() + predictor.headingRate() * SystemConstants.Turret.HEADING_LEAD_MS / 1000.0;
-            return new Pose(lead.x(), lead.y(), heading);
-        }
-        double c = Math.cos(aimPose.heading()), s = Math.sin(aimPose.heading());
-        return new Pose(aimPose.x() + offset[0] * c - offset[1] * s, aimPose.y() + offset[0] * s + offset[1] * c,
-                aimPose.heading());
-    }
-
-    /**
-     * Shoot on the move: aiming from the turret moved along its velocity for t = SOTM_FEED_MS + tof(d) is the same
-     * as aiming at the goal shifted back by velocity x t - the ball inherits the robot's velocity for its flight
-     * (tof) and the robot keeps moving between the decision and the release (feed). tof(d) = SOTM_TOF_MS[0] +
-     * SOTM_TOF_MS[1]·d + ..., d = turret-to-goal distance in inches, iterated (d depends on t). Until 2026-11-23
-     * the lead was PREDICT_MS (150 ms) flat, shared with the zone check; the defaults (feed 150, tof 0)
-     * reproduce exactly that. Operator 2026-11-23: SOTM does not hit.
-     */
-    private Pose sotmLead(double[] offset) {
-        if (!SystemConstants.PredictiveAiming.SOTM_ENABLED) {   // aim from where the turret is now
-            lastLeadS = 0;
-            return predictor.leadPose(offset, 0);
-        }
-        double feed = SystemConstants.PredictiveAiming.SOTM_FEED_MS / 1000.0;
-        double[] tof = SystemConstants.PredictiveAiming.SOTM_TOF_MS;
-        double t = feed;
-        Pose p = predictor.leadPose(offset, t);
-        boolean distanceDependent = false;
-        for (double c : tof) distanceDependent |= c != 0;
-        if (distanceDependent) {
-            Pose goal = goal(predictor.leadPose());
-            for (int k = 0; k < 3; k++) {
-                double d = Math.hypot(goal.x() - p.x(), goal.y() - p.y());
-                double ms = 0;
-                for (int i = tof.length - 1; i >= 0; i--) ms = ms * d + tof[i];
-                t = feed + Math.max(0, ms) / 1000.0;
-                p = predictor.leadPose(offset, t);
-            }
-        }
-        lastLeadS = t;
-        return p;
-    }
-
-    /** The last shoot-on-the-move lead time, seconds (telemetry). */
-    public double sotmLeadSeconds() {
-        return lastLeadS;
+        Pose robot = aimPose != null ? aimPose : follower.pose();
+        double c = Math.cos(robot.heading()), s = Math.sin(robot.heading());
+        return new Pose(robot.x() + offset[0] * c - offset[1] * s, robot.y() + offset[0] * s + offset[1] * c,
+                robot.heading());
     }
 
     public boolean pollenAimed() { return pollenAimed; }
-    public boolean nectarAimed() { return nectarAimed; }
 
     /**
-     * TeleOp relocalize: true holds both turrets at RESET_POSE so nothing sticks out past the back while the
+     * TeleOp relocalize: true holds the turret at RESET_POSE so nothing sticks out past the back while the
      * robot is backed into the corner; false resumes tracking. Parked never counts as aimed (the gate stays shut).
      */
     public void setParked(boolean parked) {
         pollenTurret.parked = parked;
-        nectarTurret.parked = parked;
     }
 
     private aimer aimFrom(Pose turret) {
-        Pose target = goal(aimPose != null ? aimPose : predictor.leadPose());
+        Pose target = goal(aimPose != null ? aimPose : follower.pose());
         double dx = target.x() - turret.x();
         double dy = target.y() - turret.y();
         double dist = Math.hypot(dx, dy);

@@ -29,6 +29,7 @@ public class HivePipeline implements VisionProcessor {
         public double angleDeg;
         public double boxX, boxY, boxW, boxH;
         public int candidates;
+        public double processMs;
         public long timeNanos;
     }
 
@@ -125,6 +126,7 @@ public class HivePipeline implements VisionProcessor {
         Result out = new Result();
         out.timeNanos = now;
         out.candidates = rims.size();
+        out.processMs = (System.nanoTime() - now) / 1e6;
         if (best != null) {
             double focal = (w / 2.0) / Math.tan(Math.toRadians(Camera.HFOV_DEG / 2));
             out.found = true;

@@ -115,7 +115,7 @@ public final class SystemConstants {
 
         public static double AIM_TOL_DEG = 1.0;
         public static double GAIN = 1.0;
-        public static int MAX_TRIES = 3;
+        public static int MAX_TRIES = 1;
         public static double SETTLE_MS = 120;
         public static double FRAME_LATENCY_MS = 60;
         public static double TIMEOUT_MS = 400;

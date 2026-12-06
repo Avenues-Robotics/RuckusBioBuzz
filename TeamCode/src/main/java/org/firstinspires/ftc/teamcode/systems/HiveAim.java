@@ -5,7 +5,7 @@ import org.firstinspires.ftc.teamcode.pipelines.HivePipeline;
 
 public class HiveAim {
 
-    public enum State { IDLE, LOOKING, READY }
+    public enum State { IDLE, LOOKING, SETTLING, READY }
 
     public State state = State.IDLE;
     public double correctionDeg;
@@ -26,8 +26,9 @@ public class HiveAim {
     }
 
     public void update(HivePipeline.Result r) {
-        if (state != State.LOOKING) return;
         long now = System.nanoTime();
+        if (state == State.SETTLING && now >= waitUntilNanos) state = State.READY;
+        if (state != State.LOOKING) return;
         if (now - startNanos > ms(HiveVision.TIMEOUT_MS)) {
             state = State.READY;
             return;
@@ -35,12 +36,17 @@ public class HiveAim {
         if (r == null || r.timeNanos < waitUntilNanos || !r.found) return;
         sawHive = true;
         lastAngleDeg = r.angleDeg;
-        if (Math.abs(r.angleDeg) <= HiveVision.AIM_TOL_DEG || tries >= HiveVision.MAX_TRIES) {
+        if (Math.abs(r.angleDeg) <= HiveVision.AIM_TOL_DEG) {
             state = State.READY;
             return;
         }
         correctionDeg -= HiveVision.GAIN * r.angleDeg;
         tries++;
+        if (tries >= HiveVision.MAX_TRIES) {
+            state = State.SETTLING;
+            waitUntilNanos = now + ms(HiveVision.SETTLE_MS);
+            return;
+        }
         waitUntilNanos = now + ms(HiveVision.SETTLE_MS + HiveVision.FRAME_LATENCY_MS);
     }
 

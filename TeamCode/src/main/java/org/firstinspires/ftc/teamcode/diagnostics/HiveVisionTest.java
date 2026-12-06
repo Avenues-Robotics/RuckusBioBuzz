@@ -68,6 +68,7 @@ public class HiveVisionTest extends OpMode {
         telemetry.addData("Offset px", "%.0f", r.offsetPx);
         telemetry.addData("Box", "x %.0f y %.0f w %.0f h %.0f", r.boxX, r.boxY, r.boxW, r.boxH);
         telemetry.addData("Rim candidates", r.candidates);
+        telemetry.addData("Pipeline ms per frame", "%.1f", r.processMs);
         telemetry.addData("Frames saved (A)", saved + " -> " + (folder == null ? "-" : folder.getPath()));
     }
 

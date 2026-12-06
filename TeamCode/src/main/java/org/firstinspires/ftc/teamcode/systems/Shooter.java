@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.systems;
 import org.firstinspires.ftc.teamcode.SystemConstants;
 
 import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -37,10 +38,10 @@ public class Shooter {
     }
     states state = states.TRACK;
 
-    public Shooter(HardwareMap hardwareMap, PredictiveAiming predictor, Alliance alliance) {
+    public Shooter(HardwareMap hardwareMap, PredictiveAiming predictor, Alliance alliance, Gamepad gamepad) {
         hivePosition = new HivePosition();
         zone = new ZoneCheck(alliance, SystemConstants.Zone.yOffsetPollen, SystemConstants.Zone.mapPollen);
-        aiming = new Turret(hardwareMap, predictor, new HivePosition(), alliance);
+        aiming = new Turret(hardwareMap, predictor, new HivePosition(), alliance, gamepad);
         flywheel = new Flywheel(hardwareMap, aiming);
         shooterGate = new Gate(hardwareMap);
         this.predictiveAiming = predictor;

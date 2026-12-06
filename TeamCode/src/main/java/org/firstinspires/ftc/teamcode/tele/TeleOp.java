@@ -64,7 +64,6 @@ public class TeleOp extends OpMode {
     private boolean relocalizeDone;
     private String relocalizeNote = "";
     private boolean prevLeft, prevRight, prevUp, prevDown, prevOptions, prevShare;
-    private boolean prevWallFar, prevWallOwn, prevWallLeft, prevWallRight;
     private String wallNote = "";
     private int wallClamps;
     private double fieldCentricOffset;
@@ -108,9 +107,7 @@ public class TeleOp extends OpMode {
         out.addData("D1", "LT intake, LB reverse intake, RT shoot (gate opens at wheel speed), RB scoopula, hold right paddle (Y) = "
                 + "relocalize, OPTIONS = field-centric re-zero ("
                 + (SystemConstants.TeleOp.FIELD_CENTRIC ? "field" : "robot") + "-centric now)");
-        out.addData("D2", "d-pad aim L/R + speed U/D, OPTIONS shooter lock, SHARE clear, robot flush on a wall: "
-                + (SystemConstants.TeleOp.WALL_SNAP_COACH_VIEW ? "Y far / A own / X left / B right wall (coach's view)"
-                        : "Y own / A far / X right / B left wall (coach's view)"));
+        out.addData("D2", "d-pad aim L/R + speed U/D, OPTIONS shooter lock, SHARE clear");
         out.update();
     }
 
@@ -121,7 +118,7 @@ public class TeleOp extends OpMode {
             restorePose();
         }
         if (mechanismsEnabled()) {
-            shooterSystem = new Shooter(hardwareMap, predictor, alliance);
+            shooterSystem = new Shooter(hardwareMap, predictor, alliance, gamepad2);
             intake = new Intake(hardwareMap, alliance);
         }
     }
@@ -277,8 +274,7 @@ public class TeleOp extends OpMode {
     }
 
     private void driver2() {
-        boolean wallFar = gamepad2.y, wallOwn = gamepad2.a, wallLeft = gamepad2.x, wallRight = gamepad2.b;
-        boolean left = gamepad2.dpad_left, right = gamepad2.dpad_right;
+        boolean right = gamepad2.dpad_left, left = gamepad2.dpad_right;
         boolean up = gamepad2.dpad_up, down = gamepad2.dpad_down;
         boolean options = gamepad2.options || gamepad2.start;
         boolean share = gamepad2.share || gamepad2.back;
@@ -293,19 +289,6 @@ public class TeleOp extends OpMode {
             gamepad1.rumbleBlips(lockForward ? 2 : 1);
             gamepad2.rumbleBlips(lockForward ? 2 : 1);
         }
-        // Wall snap (8287b8c6, fixed 2026-12-04): robot flush against a wall, one PRESS sets the coordinate
-        // across that wall and squares the heading to the nearest 90 deg; the other coordinate is kept.
-        // Coach's view (WALL_SNAP_COACH_VIEW): Y = far wall, A = own alliance wall, X = left wall, B = right.
-        // Red coach stands behind x = 0 facing +x (left = +y); blue behind x = FIELD_SIZE facing -x.
-        boolean flip = (alliance == Alliance.BLUE) != !SystemConstants.TeleOp.WALL_SNAP_COACH_VIEW;
-        if (wallFar && !prevWallFar) wallSnap(true, !flip, now);
-        if (wallOwn && !prevWallOwn) wallSnap(true, flip, now);
-        if (wallLeft && !prevWallLeft) wallSnap(false, !flip, now);
-        if (wallRight && !prevWallRight) wallSnap(false, flip, now);
-        prevWallFar = wallFar;
-        prevWallOwn = wallOwn;
-        prevWallLeft = wallLeft;
-        prevWallRight = wallRight;
 
         prevLeft = left;
         prevRight = right;
@@ -313,24 +296,6 @@ public class TeleOp extends OpMode {
         prevDown = down;
         prevOptions = options;
         prevShare = share;
-    }
-
-    /**
-     * Driver 2 wall snap: {@code xWall} = a wall at x = 0 / FIELD_SIZE (else y), {@code highSide} = the
-     * FIELD_SIZE one. The robot centre sits the footprint's half-extent off the wall at the squared heading:
-     * half width (RELOCALIZE_X, 7.5 in) when a side touches, half length (RELOCALIZE_Y, 9 in) for front/back.
-     */
-    private void wallSnap(boolean xWall, boolean highSide, Pose was) {
-        double h = AngleUnit.normalizeRadians(Math.round(was.heading() / (Math.PI / 2)) * (Math.PI / 2));
-        double gap = xWall ? halfExtentX(h) : halfExtentY(h);
-        double v = highSide ? SystemConstants.Zone.FIELD_SIZE - gap : gap;
-        Pose snapped = xWall ? new Pose(v, was.y(), h) : new Pose(was.x(), v, h);
-        follower.setPose(snapped);
-        fieldCentricOffset = 0;
-        holdTargetRad = Double.NaN;
-        gamepad2.rumbleBlips(1);
-        wallNote = String.format(java.util.Locale.US, "snap %s = %.1f, heading %.0f deg (was %.1f, %.1f, %.0f deg)",
-                xWall ? "x" : "y", v, Math.toDegrees(h), was.x(), was.y(), Math.toDegrees(was.heading()));
     }
 
     /**
@@ -361,13 +326,13 @@ public class TeleOp extends OpMode {
 
     /** Field-x half-extent (in) of the robot footprint at heading h: half length along h, half width across. */
     private static double halfExtentX(double h) {
-        return Math.abs(Math.cos(h)) * SystemConstants.TeleOp.RELOCALIZE_Y
-                + Math.abs(Math.sin(h)) * SystemConstants.TeleOp.RELOCALIZE_X;
+        return Math.abs(Math.cos(h)) * SystemConstants.TeleOp.ROBOT_HALF_LENGTH
+                + Math.abs(Math.sin(h)) * SystemConstants.TeleOp.ROBOT_HALF_WIDTH;
     }
 
     private static double halfExtentY(double h) {
-        return Math.abs(Math.sin(h)) * SystemConstants.TeleOp.RELOCALIZE_Y
-                + Math.abs(Math.cos(h)) * SystemConstants.TeleOp.RELOCALIZE_X;
+        return Math.abs(Math.sin(h)) * SystemConstants.TeleOp.ROBOT_HALF_LENGTH
+                + Math.abs(Math.cos(h)) * SystemConstants.TeleOp.ROBOT_HALF_WIDTH;
     }
 
     private double aimTurn(Pose pose) {
@@ -430,7 +395,7 @@ public class TeleOp extends OpMode {
             holdTargetRad = Double.NaN;
             relocalizeDone = true;
             // Operator 2026-12-04: relocalize resets EVERY offset - driver 2's aim shift (it cancels odometry
-            // drift, which relocalize just removed) and speed offset too. Wall snap (D2) does not.
+            // drift, which relocalize just removed) and speed offset too.
             boolean hadAimOffsets = offsets.lateralClicks() != 0 || offsets.speedClicks() != 0
                     || offsets.goalDx() != 0 || offsets.goalDy() != 0;
             offsets.reset();

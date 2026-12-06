@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.auto.modules;
 
 import com.pedropathing.follower.Follower;
 import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -38,7 +39,7 @@ public final class AutoMechanisms {
     private double loopHzEma;
     private boolean traceDisabled;
 
-    public AutoMechanisms(HardwareMap hardwareMap, Follower follower, Alliance alliance) {
+    public AutoMechanisms(HardwareMap hardwareMap, Follower follower, Alliance alliance, Gamepad gamepad) {
         this.follower = follower;
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) {
@@ -110,7 +111,7 @@ public final class AutoMechanisms {
         com.qualcomm.robotcore.util.RobotLog.ii("AutoMechanisms", "Foresight heading tolerance " + tolDeg + " deg");
         com.qualcomm.robotcore.util.RobotLog.ii("AutoMechanisms", "Foresight heading kP " + kp
                 + ", translational kP fwd " + fP + "/" + fS + " strafe " + sP + "/" + sS);
-        shooter = new Shooter(hardwareMap, new PredictiveAiming(follower), alliance);
+        shooter = new Shooter(hardwareMap, new PredictiveAiming(follower), alliance, gamepad);
         shooter.setAimOffsets(0, 0, AutoConstants.Autonomous.FLYWHEEL_OFFSET);
         intake = new Intake(hardwareMap, alliance);
         scoopula = new Scoopula(hardwareMap);

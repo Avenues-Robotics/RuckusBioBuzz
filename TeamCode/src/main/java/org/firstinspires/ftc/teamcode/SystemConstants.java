@@ -20,9 +20,10 @@ public final class SystemConstants {
         // Driver 2 aim corrections (helpers/AimOffsets): one d-pad left/right press moves the aim point this far
         // sideways (in, coach's perspective, judged from the last shot); one up/down press adds this to the
         // flywheel target (ticks/s, the regression's y-intercept). GUESSES - set them from real shots.
-        public static double AIM_STEP_IN = 1.0;
+        public static double AIM_STEP_IN = 2.0;
+        ;
         // ticks/s at the MOTOR: 18 at 35:21 is the same wheel-speed step 25 was at 24:20 (25 x 1.2 / 1.667).
-        public static double SPEED_STEP = 18;   // 35:21 installed 2026-11-16 (was 25 at 24:20)
+        public static double SPEED_STEP = 2.0;   // 35:21 installed 2026-11-16 (was 25 at 24:20)
         // Shooter lock (driver 2 OPTIONS): turret straight ahead, the robot's heading aims instead. P on a
         // projected heading (heading + w*LIN + w|w|*QUAD), the shape and the values of Foresight's heading
         // controller (Constants.headingKP / headingBrake*, measured 2026-11-15). NOT tested in TeleOp.
@@ -72,27 +73,27 @@ public final class SystemConstants {
         public static double HOLD_CAPTURE_S = 0.25;
         public static double HOLD_CAPTURE_RATE_DEG_S = 30.0;
         public static double RELOCALIZE_HOLD_S = 0.5;
-        // Robot CENTRE when backed into red's audience corner, facing up the field (+y): robot 15 in wide x 18 in
-        // long (operator, 2026-11-23), left side on the red wall (x = 0), back on the audience wall (y = 0).
-        // Blue mirrors through the field centre (TeleOp.relocalizePose). Assumes the pose origin is the robot's
-        // geometric centre (the Pinpoint pod offsets are measured from it).
+        // Robot CENTRE when pushed into red's FAR corner (red wall x = 0 / far wall y = 141.5), long axis along y,
+        // facing the audience (heading 270): a side on the red wall, the back on the far wall. Blue mirrors through
+        // the field centre (TeleOp.relocalizePose): blue's audience corner, (134, 9) facing the far wall (90 deg).
+        // Operator 2026-12-05, from the visualizer. Robot 15 in wide x 18 in long, so 7.5 / 141.5 - 9 = 132.5.
+        // Assumes the pose origin is the robot's geometric centre (the Pinpoint pod offsets are measured from it).
         public static double RELOCALIZE_X = 7.5;
-        public static double RELOCALIZE_Y = 9.0;
-        public static double RELOCALIZE_HEADING_DEG = 90;
+        public static double RELOCALIZE_Y = 132.5;
+        public static double RELOCALIZE_HEADING_DEG = 270;
+        /** Footprint half-extents (in) for the field clamp: 15 in wide x 18 in long. Were RELOCALIZE_X / _Y. */
+        public static double ROBOT_HALF_WIDTH = 7.5;
+        public static double ROBOT_HALF_LENGTH = 9.0;
         // TeleOp started with no auto pose (2026-12-04, quals where auto is skipped): false = start at the alliance's
         // auto START_STEP (RedSoloAuto / BlueSoloAuto), true = start at the relocalize corner above. Set at START
         // for the alliance picked at init; init telemetry "start pose" says which. Relocalize still works after.
         public static boolean NO_AUTO_START_CORNER = false;
         /** Turret stays parked this long after BACK is released, so it does not swing into the wall. */
         public static double RESET_TIMER_SEC = 2;
-        // Driver 2 wall snap (TeleOp.wallSnap): true = buttons as seen from the coach's box behind your own
-        // alliance wall (Y far wall, A own wall, X left, B right - the d-pad aim nudge's convention). false =
-        // the 8287b8c6 mapping, which is that rotated 180 deg (Y own, A far, X right, B left).
-        public static boolean WALL_SNAP_COACH_VIEW = true;
         // Field clamp (TeleOp.clampToField, 2026-12-04): odometry that puts the 15 x 18 in footprint more than
         // WALL_CLAMP_TOL_IN outside the 141.5 in field is pulled back to touching the wall. TeleOp only (autos
         // and TeleDriveProbe untouched). The telemetry 'wall' line counts how often it fires.
-        public static boolean WALL_CLAMP = true;
+        public static boolean WALL_CLAMP = false;
         public static double WALL_CLAMP_TOL_IN = 1.0;
     }
 
@@ -231,7 +232,7 @@ public final class SystemConstants {
         // 5.0-6.7%), disturbed span ~0.8-0.9 s vs ~0.65 s. FINDINGS 2026-12-04 "6-ball rapid fire".
         // BACK TO 1.0 the same evening (operator): the intake feeds the flywheel directly at 90 deg, so feed speed is
         // part of the launch, and the regression was recorded at 1.0. 0.6 needs the regression re-recorded at 0.6.
-        public static double SHOOT_FEED_POWER = 1.0;
+        public static double SHOOT_FEED_POWER = 1;
         /** Flips BOTH motors: which way is "intake" vs "reject". */
         public static boolean INTAKE_REVERSED = false;
         /** Per-motor flips so the two rollers pull the same way (they fight if one is wrong). Mechanism Tuner, Intake direction tab. */

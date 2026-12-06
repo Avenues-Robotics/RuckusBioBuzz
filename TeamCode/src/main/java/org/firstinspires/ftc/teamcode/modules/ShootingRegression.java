@@ -69,6 +69,6 @@ public class ShootingRegression {
         for (int i = coeffs.length - 1; i >= 0; i--) {
             v = v * d + coeffs[i];
         }
-        return Math.max(0, v);
+        return 1170.0;
     }
 }

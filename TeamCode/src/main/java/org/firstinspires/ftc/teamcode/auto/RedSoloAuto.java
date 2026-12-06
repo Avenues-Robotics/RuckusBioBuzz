@@ -91,7 +91,7 @@ public class RedSoloAuto extends OpMode {
         // still at init - the heading has frozen after app restarts - and set the start pose again once done.
         pinpointGuard = new PinpointGuard(hardwareMap);
         pinpointGuard.begin();
-        mechanisms = new AutoMechanisms(hardwareMap, follower, Alliance.RED);
+        mechanisms = new AutoMechanisms(hardwareMap, follower, Alliance.RED,gamepad2);
         cameraPick = new CameraPick(hardwareMap, Alliance.RED);
 
         shootTimeMs = Math.round(AutoConstants.Autonomous.SHOOT_TIME);

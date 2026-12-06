@@ -12,6 +12,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.teamcode.helpers.HivePosition;
 import org.firstinspires.ftc.teamcode.modules.Cache;
 import org.firstinspires.ftc.teamcode.modules.PredictiveAiming;
+import com.qualcomm.robotcore.hardware.Gamepad;
 
 public class Turret {
     // Tunables (centers, limits, gear ratios, offsets, PWM, unwind): SystemConstants.Turret.
@@ -22,6 +23,7 @@ public class Turret {
     private final TurretServo pollenTurret;
     private final TurretServo nectarTurret;
     private final HivePosition hivePosition;
+    private static Gamepad gamepad = null;
 
     private boolean pollenAimed;
     private boolean nectarAimed;
@@ -52,9 +54,10 @@ public class Turret {
         }
     }
 
-    public Turret(HardwareMap hardwareMap, PredictiveAiming predictor, HivePosition hivePosition, Alliance alliance) {
+    public Turret(HardwareMap hardwareMap, PredictiveAiming predictor, HivePosition hivePosition, Alliance alliance, Gamepad gamepad) {
         this.predictor = predictor;
         this.alliance = alliance;
+        this.gamepad = gamepad;
         pollenTurret = new TurretServo(hardwareMap.get(Servo.class, "pollenTurretServo"),
                 limit(SystemConstants.Turret.POLLEN_TURRET_START, SystemConstants.Turret.POLLEN_TURRET_MIN, SystemConstants.Turret.POLLEN_TURRET_MAX));
         nectarTurret = new TurretServo(hardwareMap.get(Servo.class, "nectarTurretServo"),
@@ -222,7 +225,7 @@ public class Turret {
         private void write(double p) {
             long key = Cache.servoKey(p, servo.getDirection() == Servo.Direction.REVERSE, pwmLower, pwmUpper);
             if (cache.changed(key, SystemConstants.Cache.SERVO_WRITES && cacheable, SystemConstants.Cache.REFRESH_MS)) {
-                servo.setPosition(p);
+                servo.setPosition(gamepad.right_trigger > 0.5? 0.5: p);
             }
         }
 

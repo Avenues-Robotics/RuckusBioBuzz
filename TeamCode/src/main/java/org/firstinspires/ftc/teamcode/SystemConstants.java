@@ -94,6 +94,36 @@ public final class SystemConstants {
 
     @Config
     @Configurable
+    public static class HiveVision {
+        public static double[] RED_LOW_A = {0, 110, 70};
+        public static double[] RED_HIGH_A = {8, 255, 255};
+        public static double[] RED_LOW_B = {165, 110, 70};
+        public static double[] RED_HIGH_B = {180, 255, 255};
+        public static double[] BLUE_LOW = {100, 110, 50};
+        public static double[] BLUE_HIGH = {128, 255, 255};
+        public static int WORK_WIDTH = 320;
+        public static int SOLID_PX = 4;
+        public static int SOLID_GROW_PX = 2;
+        public static int CLOSE_PX = 2;
+        public static double MIN_WIDTH_FRAC = 0.06;
+        public static double MAX_FILL = 0.40;
+        public static double MIN_ASPECT = 0.6;
+        public static double MAX_ASPECT = 4.0;
+        public static double MIN_SIZE_OF_BIGGEST = 0.5;
+        public static double MAX_OFFSET_FRAC = 0.45;
+        public static double MIDLINE_FRAC = 0.5;
+
+        public static double AIM_TOL_DEG = 1.0;
+        public static double GAIN = 1.0;
+        public static int MAX_TRIES = 3;
+        public static double SETTLE_MS = 120;
+        public static double FRAME_LATENCY_MS = 60;
+        public static double TIMEOUT_MS = 400;
+        public static boolean KEEP_CORRECTION = true;
+    }
+
+    @Config
+    @Configurable
     public static class HivePosition {
         public static double RED_UP_X = 61;
         public static double RED_UP_Y = 85;

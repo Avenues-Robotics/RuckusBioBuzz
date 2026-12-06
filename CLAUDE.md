@@ -89,7 +89,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                        the autos token-for-token; BLUE is NOT a pure mirror). A re-export drops the hand-wiring
 │                                        (AutoMechanisms, AutoConstants durations, eventDone hook): transplant statics + buildPaths only
 ├── modules/                             compute only, no hardware: predictiveAiming, shootingRegression (zoneCheck + the zone map REMOVED 2026-12-05)
-├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03)
+├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03); HiveAim (camera aim step before the gate opens, 2026-12-05)
 ├── helpers/                             HivePosition, Alliance, PoseStorage (autos clear at init + save in stop(), TeleOp init take()s it once),
 │                                        AimOffsets (driver 2's coach-perspective aim shift + flywheel offset; host check AimOffsetsCheck.java)
 ├── field/biobuzz_field.json             BIOBUZZ obstacles - ONE source: the visualizer imports it, the bring-up field fence loads it
@@ -118,7 +118,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   │                                    mechanisms OFF, stop area (arm hx hy), live A/B setters + reset, TeleLoopProbe recorder.
 │   │                                    THE drivetrain acceptance path since 2026-11-17 (host: tools/swervetune/teleprobe.py)
 │   └── README.md
-├── pipelines/                           PollenDetectionPipeline (restored from 369cf64c^ 2026-11-23), PollenCamera (TeleOp opens the
+├── pipelines/                           HivePipeline (turret camera: alliance-colored hive rim -> angle off the midline, SystemConstants.HiveVision; test OpMode diagnostics/HiveVisionTest, host tuner tools/hivevision/hive_test.py), PollenDetectionPipeline (restored from 369cf64c^ 2026-11-23), PollenCamera (TeleOp opens the
 │                                        webcam - "Webcam 1" or the first attached - when SystemConstants.Camera.ENABLED);
 │                                        tools/ = blobDetection, colorTuner, getMedian
 └── wiring/swervewiring.png

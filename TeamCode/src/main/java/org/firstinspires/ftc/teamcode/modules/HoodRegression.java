@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.modules;
 
 import java.util.Arrays;
+import java.util.function.ToDoubleFunction;
 
 public class HoodRegression {
 
@@ -11,71 +12,67 @@ public class HoodRegression {
     public static double DISTANCE_MARGIN_IN = 3;
 
     public static double targetSpeed(double distance) {
-        return between(distance, 2);
+        return blend(distance, row -> pairsBySpeed(row)[2][0]);
     }
 
     public static double lowestSpeed(double distance) {
-        return between(distance, 0);
+        return blend(distance, row -> pairsBySpeed(row)[0][0]);
     }
 
     public static double hood(double distance, double speed) {
-        double[][] rows = sorted();
-        if (rows.length == 0) return HOOD_MIN_DEG;
-        int i = lowerRow(rows, distance);
-        double[] a = rows[i];
-        double[] b = rows[Math.min(i + 1, rows.length - 1)];
-        double t = b[0] == a[0] ? 0 : clamp((distance - a[0]) / (b[0] - a[0]), 0, 1);
-        double h = rowHood(a, speed) + t * (rowHood(b, speed) - rowHood(a, speed));
-        return clamp(h, HOOD_MIN_DEG, HOOD_MAX_DEG);
+        if (TABLE.length == 0) return HOOD_MIN_DEG;
+        double hood = blend(distance, row -> hoodInRow(row, speed));
+        return Math.max(HOOD_MIN_DEG, Math.min(HOOD_MAX_DEG, hood));
     }
 
     public static boolean canShoot(double distance, double speed) {
-        double[][] rows = sorted();
-        if (rows.length == 0) return false;
-        if (distance < rows[0][0] - DISTANCE_MARGIN_IN) return false;
-        if (distance > rows[rows.length - 1][0] + DISTANCE_MARGIN_IN) return false;
-        return speed >= lowestSpeed(distance) - SPEED_MARGIN && speed <= targetSpeed(distance) + SPEED_MARGIN;
+        if (TABLE.length == 0) return false;
+        double[][] rows = rowsByDistance();
+        double closest = rows[0][0];
+        double farthest = rows[rows.length - 1][0];
+        boolean distanceOk = distance >= closest - DISTANCE_MARGIN_IN && distance <= farthest + DISTANCE_MARGIN_IN;
+        boolean speedOk = speed >= lowestSpeed(distance) - SPEED_MARGIN && speed <= targetSpeed(distance) + SPEED_MARGIN;
+        return distanceOk && speedOk;
     }
 
-    private static double between(double distance, int pair) {
-        double[][] rows = sorted();
+    private static double blend(double distance, ToDoubleFunction<double[]> valueInRow) {
+        double[][] rows = rowsByDistance();
         if (rows.length == 0) return 0;
-        int i = lowerRow(rows, distance);
-        double[] a = rows[i];
-        double[] b = rows[Math.min(i + 1, rows.length - 1)];
-        double t = b[0] == a[0] ? 0 : clamp((distance - a[0]) / (b[0] - a[0]), 0, 1);
-        double sa = pairs(a)[pair][0];
-        double sb = pairs(b)[pair][0];
-        return sa + t * (sb - sa);
+        if (distance <= rows[0][0]) return valueInRow.applyAsDouble(rows[0]);
+        for (int i = 1; i < rows.length; i++) {
+            if (distance <= rows[i][0]) {
+                double[] near = rows[i - 1];
+                double[] far = rows[i];
+                double t = (distance - near[0]) / (far[0] - near[0]);
+                return lerp(valueInRow.applyAsDouble(near), valueInRow.applyAsDouble(far), t);
+            }
+        }
+        return valueInRow.applyAsDouble(rows[rows.length - 1]);
     }
 
-    private static double rowHood(double[] row, double speed) {
-        double[][] p = pairs(row);
-        int seg = speed < p[1][0] ? 0 : 1;
-        double s0 = p[seg][0], h0 = p[seg][1], s1 = p[seg + 1][0], h1 = p[seg + 1][1];
-        if (s1 == s0) return h0;
-        return h0 + (speed - s0) * (h1 - h0) / (s1 - s0);
+    private static double hoodInRow(double[] row, double speed) {
+        double[][] pairs = pairsBySpeed(row);
+        boolean belowMiddle = speed < pairs[1][0];
+        double[] low = belowMiddle ? pairs[0] : pairs[1];
+        double[] high = belowMiddle ? pairs[1] : pairs[2];
+        if (high[0] == low[0]) return low[1];
+        double t = (speed - low[0]) / (high[0] - low[0]);
+        return lerp(low[1], high[1], t);
     }
 
-    private static double[][] pairs(double[] row) {
-        double[][] p = {{row[1], row[2]}, {row[3], row[4]}, {row[5], row[6]}};
-        Arrays.sort(p, (x, y) -> Double.compare(x[0], y[0]));
-        return p;
+    private static double[][] pairsBySpeed(double[] row) {
+        double[][] pairs = {{row[1], row[2]}, {row[3], row[4]}, {row[5], row[6]}};
+        Arrays.sort(pairs, (a, b) -> Double.compare(a[0], b[0]));
+        return pairs;
     }
 
-    private static double[][] sorted() {
+    private static double[][] rowsByDistance() {
         double[][] rows = TABLE.clone();
-        Arrays.sort(rows, (x, y) -> Double.compare(x[0], y[0]));
+        Arrays.sort(rows, (a, b) -> Double.compare(a[0], b[0]));
         return rows;
     }
 
-    private static int lowerRow(double[][] rows, double distance) {
-        int i = 0;
-        while (i < rows.length - 2 && distance > rows[i + 1][0]) i++;
-        return i;
-    }
-
-    private static double clamp(double v, double lo, double hi) {
-        return Math.max(lo, Math.min(hi, v));
+    private static double lerp(double a, double b, double t) {
+        return a + (b - a) * t;
     }
 }

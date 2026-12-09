@@ -27,7 +27,7 @@ public class Shooter {
 
     public Shooter(HardwareMap hardwareMap, Follower follower, Alliance alliance, Gamepad gamepad) {
         hivePosition = new HivePosition();
-        aiming = new Turret(hardwareMap, follower, new HivePosition(), alliance, gamepad);
+        aiming = new Turret(hardwareMap, follower, alliance);
         flywheel = new Flywheel(hardwareMap, aiming);
         shooterGate = new Gate(hardwareMap);
     }
@@ -121,5 +121,5 @@ public class Shooter {
     public double pollenVelocity() { return flywheel.pollenVelocity(); }
     public double pollenCommand() { return flywheel.pollenCommand(); }
     public double flywheelFScale() { return flywheel.fScale(); }
-    public boolean pollenAimed() { return aiming.pollenAimed(); }
+    public boolean pollenAimed() { return aiming.aimed(); }
 }

@@ -46,6 +46,9 @@ public final class SystemConstants {
         public static double TICKS_PER_DEG = 0;
         public static double MIN_DEG = -90;
         public static double MAX_DEG = 90;
+        public static double PARK_DEG = 0;
+        public static double FORWARD_IN = 0;
+        public static double LEFT_IN = 0;
         public static double KP = 0.02;
         public static double KI = 0;
         public static double KD = 0.001;

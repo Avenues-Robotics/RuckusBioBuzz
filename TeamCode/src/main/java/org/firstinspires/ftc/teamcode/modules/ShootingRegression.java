@@ -16,7 +16,7 @@ public class ShootingRegression {
     }
 
     public double pollenDistance() {
-        return aiming.aimPollen().distance;
+        return aiming.distance();
     }
 
     public static double evaluate(double[] coeffs, double[] range, double distance) {

@@ -21,7 +21,7 @@ import org.firstinspires.ftc.teamcode.helpers.Alliance;
 import org.firstinspires.ftc.teamcode.modules.HoodRegression;
 import org.firstinspires.ftc.teamcode.pipelines.HiveTags;
 import org.firstinspires.ftc.teamcode.systems.Hood;
-import org.firstinspires.ftc.teamcode.systems.TurretMotor;
+import org.firstinspires.ftc.teamcode.systems.Turret;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -50,7 +50,7 @@ public class MechanismTunerV2 extends OpMode {
     }
 
     DcMotorEx flywheel, intakeLeft, intakeRight;
-    TurretMotor turret;
+    Turret turret;
     Hood hood;
     Servo gate, depollinator;
     VoltageSensor battery;
@@ -94,7 +94,7 @@ public class MechanismTunerV2 extends OpMode {
         intakeLeft = motor(Names.INTAKE_LEFT);
         intakeRight = motor(Names.INTAKE_RIGHT);
         DcMotorEx turretMotor = motor(Names.TURRET);
-        if (turretMotor != null) turret = new TurretMotor(turretMotor);
+        if (turretMotor != null) turret = new Turret(turretMotor);
         Servo hoodServo = servo(Names.HOOD);
         if (hoodServo != null) hood = new Hood(hoodServo);
         gate = servo(Names.GATE);
@@ -310,7 +310,7 @@ public class MechanismTunerV2 extends OpMode {
     }
 
     void turretTo(double deg) {
-        TurretMotor t = need(turret, Names.TURRET);
+        Turret t = need(turret, Names.TURRET);
         if (!t.calibrated()) {
             message = "set the turret scale first (Turret page: zero, turn by hand, enter turns)";
             return;
@@ -328,7 +328,7 @@ public class MechanismTunerV2 extends OpMode {
     }
 
     void turns(double turns) {
-        TurretMotor t = need(turret, Names.TURRET);
+        Turret t = need(turret, Names.TURRET);
         if (turns <= 0) {
             message = "turns must be > 0";
             return;

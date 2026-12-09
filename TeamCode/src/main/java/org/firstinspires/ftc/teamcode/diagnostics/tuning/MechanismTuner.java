@@ -28,7 +28,6 @@ import org.firstinspires.ftc.teamcode.systems.Flywheel;
 import org.firstinspires.ftc.teamcode.systems.Intake;
 import org.firstinspires.ftc.teamcode.systems.Scoopula;
 import org.firstinspires.ftc.teamcode.systems.Shooter;
-import org.firstinspires.ftc.teamcode.systems.Turret;
 
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
@@ -2580,7 +2579,6 @@ public class MechanismTuner extends OpMode {
             this.gearA = gear[0];
             this.gearB = gear[1];
             servo = hardwareMap.tryGet(Servo.class, device);
-            Turret.configurePwm(servo); // same pulse range as the competition turret
         }
 
         /** Turret degrees across the full 0-1 servo travel, exactly as turret.TurretServo.track. */

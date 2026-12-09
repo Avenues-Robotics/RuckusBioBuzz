@@ -1,227 +1,189 @@
 package org.firstinspires.ftc.teamcode.systems;
 
-import org.firstinspires.ftc.teamcode.SystemConstants;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.hardware.PwmControl;
-import com.qualcomm.robotcore.hardware.Servo;
-import com.qualcomm.robotcore.hardware.ServoImplEx;
-import org.firstinspires.ftc.teamcode.helpers.Alliance;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.teamcode.SystemConstants;
+import org.firstinspires.ftc.teamcode.helpers.Alliance;
 import org.firstinspires.ftc.teamcode.helpers.HivePosition;
-import org.firstinspires.ftc.teamcode.modules.Cache;
-
-import com.qualcomm.robotcore.hardware.Gamepad;
 
 public class Turret {
-    // Tunables (centers, limits, gear ratios, offsets, PWM, unwind): SystemConstants.Turret.
-
-    private final Follower follower;
+    private final DcMotorEx motor;
+    private Follower follower;
     private Alliance alliance;
 
-    private final TurretServo pollenTurret;
-    private final HivePosition hivePosition;
-    private static Gamepad gamepad = null;
+    private double targetDeg;
+    private double integral;
+    private double power;
+    private long lastNanos;
+    private boolean unwinding;
 
-    private boolean pollenAimed;
-    /** Auto pre-aim: aim from this robot pose (a path's end pose) instead of the live pose; null = live. */
     private Pose aimPose;
-    /** TeleOp driver 2 (helpers/AimOffsets): field-frame shift of the aim point, inches. 0, 0 = the hive. */
     private double goalOffsetX;
     private double goalOffsetY;
-    /** TeleOp shooter lock: the turret held straight ahead (theta 0); the driver aims the robot instead. */
     private boolean lockForward;
-    /** Which hive end is targeted (HivePosition.upper, with hysteresis); null until the first goal() call. */
+    private boolean parked;
     private Boolean upperHive;
 
-    public class aimer {
-        public double theta;
-        public double distance;
-
-        public aimer(double theta, double distance) {
-            this.theta = theta;
-            this.distance = distance;
-        }
+    public Turret(DcMotorEx motor) {
+        this.motor = motor;
+        motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        zeroHere();
     }
 
-    public static void configurePwm(Servo servo) {
-        if (servo instanceof ServoImplEx) {
-            ((ServoImplEx) servo).setPwmRange(new PwmControl.PwmRange(SystemConstants.Turret.PWM_LOWER_US, SystemConstants.Turret.PWM_UPPER_US));
-        }
-    }
-
-    public Turret(HardwareMap hardwareMap, Follower follower, HivePosition hivePosition, Alliance alliance, Gamepad gamepad) {
+    public Turret(HardwareMap hardwareMap, Follower follower, Alliance alliance) {
+        this(hardwareMap.get(DcMotorEx.class, SystemConstants.Names.TURRET));
         this.follower = follower;
         this.alliance = alliance;
-        this.gamepad = gamepad;
-        pollenTurret = new TurretServo(hardwareMap.get(Servo.class, "pollenTurretServo"),
-                limit(SystemConstants.Turret.POLLEN_TURRET_START, SystemConstants.Turret.POLLEN_TURRET_MIN, SystemConstants.Turret.POLLEN_TURRET_MAX));
-        this.hivePosition = hivePosition;
     }
 
-//in form dist, theta
-    public void update(){
-        pollenAimed = pollenTurret.track(lockForward ? 0 : aimPollen().theta, SystemConstants.Turret.POLLEN_TURRET_CENTER, SystemConstants.Turret.POLLEN_TURRET_REVERSED, SystemConstants.Turret.POLLEN_TURRET_GEAR_RATIO,
-                SystemConstants.Turret.POLLEN_TURRET_MIN, SystemConstants.Turret.POLLEN_TURRET_MAX);
-        if (aimPose != null) {   // aimed at where the robot WILL be, not where it is: never a reason to fire
-            pollenAimed = false;
+    public void update() {
+        if (follower != null) aim();
+        hold();
+    }
+
+    private void aim() {
+        double wanted = parked ? SystemConstants.Turret.PARK_DEG : lockForward ? 0 : bearingToGoalDeg();
+        double nearest = wanted + 360 * Math.round((targetDeg - wanted) / 360);
+        double reachable = nearest;
+        if (reachable > SystemConstants.Turret.MAX_DEG) reachable -= 360;
+        if (reachable < SystemConstants.Turret.MIN_DEG) reachable += 360;
+        if (reachable != nearest) unwinding = true;
+        setTargetDeg(reachable);
+        if (unwinding && Math.abs(targetDeg - angleDeg()) <= SystemConstants.Turret.AIM_TOL_DEG) unwinding = false;
+    }
+
+    private void hold() {
+        long now = System.nanoTime();
+        double dt = lastNanos == 0 ? 0 : Math.min(0.1, (now - lastNanos) / 1e9);
+        lastNanos = now;
+        if (!calibrated()) {
+            setPower(0);
+            return;
         }
+        double error = targetDeg - angleDeg();
+        integral = clamp(integral + error * dt, SystemConstants.Turret.I_LIMIT);
+        double out = SystemConstants.Turret.KP * error
+                + SystemConstants.Turret.KI * integral
+                - SystemConstants.Turret.KD * rateDegS();
+        if (Math.abs(error) > SystemConstants.Turret.AIM_TOL_DEG) out += SystemConstants.Turret.KS * Math.signum(error);
+        setPower(clamp(out, SystemConstants.Turret.MAX_POWER));
     }
 
-    /**
-     * Autos only (AutoMechanisms): aim from {@code robotPose} - the end pose of the path being followed - instead
-     * of the live pose, so the turret holds one robot-relative angle through the path (no unwinds in transit)
-     * and arrives aimed. While set, pollenAimed is false. null = live tracking (TeleOp always).
-     */
-    public void setAimPose(Pose robotPose) {
-        aimPose = robotPose;
-    }
-
-    /** TeleOp driver 2: shift the aim point by (dx, dy) inches, field frame. Applies to aim and flywheel distance. */
-    public void setGoalOffset(double dx, double dy) {
-        goalOffsetX = dx;
-        goalOffsetY = dy;
-    }
-
-    /** TeleOp shooter lock: true holds the turret straight ahead. */
-    public void setLockForward(boolean lock) {
-        lockForward = lock;
-    }
-
-    /**
-     * Where the shooter aims for a robot at {@code robot}: the hive end the shipped rule picks, plus the goal offset.
-     * The end only changes once the robot is HALF_Y_HYSTERESIS_IN past the half line (HivePosition.upper): with
-     * the bare y < HALF_Y rule, a lead pose (velocity-noisy) near y 71 flicked the turret between the two ends.
-     */
     public Pose goal(Pose robot) {
         upperHive = HivePosition.upper(robot, upperHive);
         Pose hive = HivePosition.target(alliance, upperHive);
         return new Pose(hive.x() + goalOffsetX, hive.y() + goalOffsetY);
     }
 
-    public boolean unwinding(){
-        return pollenTurret.unwinding();
-    }
-    public aimer aimPollen() {
-        return aimFrom(turretPose(SystemConstants.Turret.pollenTurretOffset));
-    }
-
-    /** Turret position on the field: its offset applied to the live pose, or to the pre-aim pose. */
-    private Pose turretPose(double[] offset) {
-        Pose robot = aimPose != null ? aimPose : follower.pose();
-        double c = Math.cos(robot.heading()), s = Math.sin(robot.heading());
-        return new Pose(robot.x() + offset[0] * c - offset[1] * s, robot.y() + offset[0] * s + offset[1] * c,
-                robot.heading());
+    public double distance() {
+        Pose turret = turretPose();
+        Pose goal = goal(robotPose());
+        return Math.hypot(goal.x() - turret.x(), goal.y() - turret.y());
     }
 
-    public boolean pollenAimed() { return pollenAimed; }
+    private double bearingToGoalDeg() {
+        Pose turret = turretPose();
+        Pose goal = goal(robotPose());
+        double fieldAngle = Math.atan2(goal.y() - turret.y(), goal.x() - turret.x());
+        return Math.toDegrees(AngleUnit.normalizeRadians(fieldAngle - turret.heading()));
+    }
 
-    /**
-     * TeleOp relocalize: true holds the turret at RESET_POSE so nothing sticks out past the back while the
-     * robot is backed into the corner; false resumes tracking. Parked never counts as aimed (the gate stays shut).
-     */
+    private Pose robotPose() {
+        return aimPose != null ? aimPose : follower.pose();
+    }
+
+    private Pose turretPose() {
+        Pose robot = robotPose();
+        double forward = SystemConstants.Turret.FORWARD_IN;
+        double left = SystemConstants.Turret.LEFT_IN;
+        double cos = Math.cos(robot.heading());
+        double sin = Math.sin(robot.heading());
+        return new Pose(robot.x() + forward * cos - left * sin, robot.y() + forward * sin + left * cos, robot.heading());
+    }
+
+    public boolean aimed() {
+        return follower != null && aimPose == null && !parked && !unwinding && atTarget();
+    }
+
+    public boolean unwinding() {
+        return unwinding;
+    }
+
+    public void setAimPose(Pose robotPose) {
+        aimPose = robotPose;
+    }
+
+    public void setGoalOffset(double dx, double dy) {
+        goalOffsetX = dx;
+        goalOffsetY = dy;
+    }
+
+    public void setLockForward(boolean lock) {
+        lockForward = lock;
+    }
+
     public void setParked(boolean parked) {
-        pollenTurret.parked = parked;
+        this.parked = parked;
     }
 
-    private aimer aimFrom(Pose turret) {
-        Pose target = goal(aimPose != null ? aimPose : follower.pose());
-        double dx = target.x() - turret.x();
-        double dy = target.y() - turret.y();
-        double dist = Math.hypot(dx, dy);
-        double theta = AngleUnit.normalizeRadians(Math.atan2(dy, dx) - turret.heading());
-        return new aimer(theta, dist);
+    public boolean calibrated() {
+        return SystemConstants.Turret.TICKS_PER_DEG > 0;
     }
 
-    private static final class TurretServo {
-        private final Servo servo;
-        private double position = Double.NaN;
-        private long settleUntilNanos;
-        private final boolean cacheable;
-        private final double pwmLower, pwmUpper;
-        private final Cache cache = new Cache();
-        /** Modelled servo position (servo units): moves toward the command at SPEED_DEG_S. Nothing senses the turret. */
-        private double estimate;
-        private long lastTrackNanos;
-        boolean parked;
-
-        TurretServo(Servo servo, double start) {
-            this.servo = servo;
-            configurePwm(servo); // SDK default 600-2400 us only reaches ~90% of the Axon's travel
-            cacheable = servo instanceof ServoImplEx;
-            pwmLower = SystemConstants.Turret.PWM_LOWER_US;
-            pwmUpper = SystemConstants.Turret.PWM_UPPER_US;
-            position = start;
-            estimate = start;
-            write(start);
-        }
-
-        private void write(double p) {
-            long key = Cache.servoKey(p, servo.getDirection() == Servo.Direction.REVERSE, pwmLower, pwmUpper);
-            if (cache.changed(key, SystemConstants.Cache.SERVO_WRITES && cacheable, SystemConstants.Cache.REFRESH_MS)) {
-                servo.setPosition(gamepad.right_trigger > 0.5? 0.5: p);
-            }
-        }
-
-        boolean track(double theta, double center, boolean reversed, double[] gearRatio, double min, double max) {
-            double lo = Math.max(0, Math.min(min, max)), hi = Math.min(1, Math.max(min, max)); //tolerate swapped limits
-            min = lo;
-            max = hi;
-            double range = SystemConstants.Turret.SERVO_RANGE_DEG * gearRatio[1] / gearRatio[0]; //turret degrees across the full servo travel 0-1
-            double turn = 360.0 / range; //one full turret revolution in servo position units
-            double last = Double.isNaN(position) ? center : position; //last commanded position or center on the first call
-            advanceEstimate(last, range);
-            double base = center + (reversed ? -1 : 1) * Math.toDegrees(theta) / range; //servo position that points at theta
-            double follow = base + Math.round((last - base) / turn) * turn; //same aim shifted by whole turns to the copy closest to last
-            double overshoot = Math.max(min - follow, follow - max); //how far follow is past a limit; <= 0 means it is reachable
-            boolean aimed = false;
-
-            if (overshoot <= 0) {
-                position = follow;
-                aimed = true;
-            } else if (overshoot <= SystemConstants.Turret.UNWIND_HYSTERESIS_DEG / range) {
-                position = limit(follow, min, max);
-            } else {
-                double unwound = follow - Math.signum(follow - (min + max) / 2) * turn;
-                if (unwound >= min && unwound <= max) {
-                    position = unwound;
-                    settleUntilNanos = System.nanoTime() + (long) (SystemConstants.Turret.UNWIND_SETTLE_S * 1e9);
-                } else {
-                    position = limit(follow, min, max);
-                }
-            }
-            if (parked) {
-                position = limit(SystemConstants.Turret.RESET_POSE, min, max);
-                aimed = false;
-            }
-            write(position);
-            // Aimed = the turret should be THERE, not just commanded there. Before 2026-11-20 any jump
-            // (the hive end switching, a pose reset) reported aimed on the loop it was written, so the
-            // gate could open with the turret still swinging; only an unwind waited.
-            boolean arrived = Math.abs(position - estimate) * range <= SystemConstants.Turret.AIM_TOL_DEG;
-            return aimed && arrived && System.nanoTime() >= settleUntilNanos;
-        }
-
-        /** Move the modelled position toward {@code target} (the last command) for the time since the last call. */
-        private void advanceEstimate(double target, double range) {
-            long now = System.nanoTime();
-            double dt = lastTrackNanos == 0 ? 0 : Math.min(0.2, (now - lastTrackNanos) / 1e9); //cap: a stalled loop is not credited as travel
-            lastTrackNanos = now;
-            double step = SystemConstants.Turret.SPEED_DEG_S / range * dt;
-            estimate += Math.max(-step, Math.min(step, target - estimate));
-        }
-
-        boolean unwinding() {
-            return System.nanoTime() < settleUntilNanos;
-        }
-
+    public double angleDeg() {
+        return calibrated() ? motor.getCurrentPosition() / SystemConstants.Turret.TICKS_PER_DEG : 0;
     }
 
-    static double limit(double position, double min, double max) {
-        double lo = Math.max(0, Math.min(min, max)), hi = Math.min(1, Math.max(min, max));
-        return Math.max(lo, Math.min(hi, position));
+    public double rateDegS() {
+        return calibrated() ? motor.getVelocity() / SystemConstants.Turret.TICKS_PER_DEG : 0;
     }
 
+    public double ticks() {
+        return motor.getCurrentPosition();
+    }
+
+    public double targetDeg() {
+        return targetDeg;
+    }
+
+    public double power() {
+        return power;
+    }
+
+    public void setTargetDeg(double deg) {
+        targetDeg = Math.max(SystemConstants.Turret.MIN_DEG, Math.min(SystemConstants.Turret.MAX_DEG, deg));
+    }
+
+    public boolean atTarget() {
+        return calibrated()
+                && Math.abs(targetDeg - angleDeg()) <= SystemConstants.Turret.AIM_TOL_DEG
+                && Math.abs(rateDegS()) <= SystemConstants.Turret.SETTLED_RATE_DEG_S;
+    }
+
+    public void zeroHere() {
+        motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        targetDeg = 0;
+        integral = 0;
+    }
+
+    public void resetIntegral() {
+        integral = 0;
+    }
+
+    public void setPower(double p) {
+        motor.setDirection(SystemConstants.Turret.REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
+        power = p;
+        motor.setPower(p);
+    }
+
+    private static double clamp(double value, double limit) {
+        return Math.max(-limit, Math.min(limit, value));
+    }
 }

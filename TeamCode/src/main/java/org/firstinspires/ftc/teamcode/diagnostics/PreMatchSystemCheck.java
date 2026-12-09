@@ -20,7 +20,6 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.systems.Flywheel;
 import org.firstinspires.ftc.teamcode.systems.Gate;
 import org.firstinspires.ftc.teamcode.systems.Scoopula;
-import org.firstinspires.ftc.teamcode.systems.Turret;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -327,8 +326,6 @@ public class PreMatchSystemCheck extends OpMode {
         intakeRight = device(DcMotorEx.class, "intakeRight", "intake");
         pollenTurretServo = device(Servo.class, "pollenTurretServo", "pollen turret");
         nectarTurretServo = device(Servo.class, "nectarTurretServo", "nectar turret");
-        Turret.configurePwm(pollenTurretServo); // same pulse range as the competition turret
-        Turret.configurePwm(nectarTurretServo);
         colorSensor = hardwareMap.tryGet(ColorSensor.class, "colorSensor");   // not on the robot since 2026-11-24: optional
         if (device(Servo.class, "turretGate", "shooter gate") != null) {
             shooterGate = new Gate(hardwareMap);

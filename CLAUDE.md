@@ -118,7 +118,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   │                                    mechanisms OFF, stop area (arm hx hy), live A/B setters + reset, TeleLoopProbe recorder.
 │   │                                    THE drivetrain acceptance path since 2026-11-17 (host: tools/swervetune/teleprobe.py)
 │   └── README.md
-├── pipelines/                           HivePipeline (turret camera: alliance-colored hive rim -> angle off the midline, SystemConstants.HiveVision; test OpMode diagnostics/HiveVisionTest, host tuner tools/hivevision/hive_test.py), PollenDetectionPipeline (restored from 369cf64c^ 2026-11-23), PollenCamera (TeleOp opens the
+├── pipelines/                           HiveTags (2026-12-09: SDK 12 BIOBUZZ AprilTag clusters 30-33 RED SCORING, 34-37 RED AUDIENCE, 38-41 BLUE AUDIENCE, 42-45 BLUE SCORING -> hive center -> turret correction deg, handles an upside-down tag strip, SystemConstants.HiveTags; test OpMode diagnostics/HiveTagTest), HivePipeline (turret camera: alliance-colored hive rim -> angle off the midline, SystemConstants.HiveVision; test OpMode diagnostics/HiveVisionTest, host tuner tools/hivevision/hive_test.py), PollenDetectionPipeline (restored from 369cf64c^ 2026-11-23), PollenCamera (TeleOp opens the
 │                                        webcam - "Webcam 1" or the first attached - when SystemConstants.Camera.ENABLED);
 │                                        tools/ = blobDetection, colorTuner, getMedian
 └── wiring/swervewiring.png

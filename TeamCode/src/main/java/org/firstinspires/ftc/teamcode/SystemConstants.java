@@ -124,6 +124,27 @@ public final class SystemConstants {
 
     @Config
     @Configurable
+    public static class HiveTags {
+        public static boolean CAMERA_UPSIDE_DOWN = true;
+        public static double CAM_RIGHT_OF_TURRET_IN = 0;
+        public static double CAM_FORWARD_OF_TURRET_IN = 0;
+        public static double CAM_YAW_RIGHT_DEG = 0;
+        public static double CAM_PITCH_UP_DEG = 0;
+        public static double FX = 0;
+        public static double FY = 0;
+        public static double CX = 0;
+        public static double CY = 0;
+        public static double DECIMATION = 1.0;
+        public static double EXPOSURE_MS = 0;
+        public static int GAIN = 0;
+        public static int MIN_PERCENT_OF_TAGS = 50;
+        public static double MAX_CORRECTION_DEG = 8;
+        public static double AIM_TRIM_DEG = 0;
+        public static double TAG_ROW_BELOW_CENTER_IN = 7.1874;
+    }
+
+    @Config
+    @Configurable
     public static class HivePosition {
         public static double RED_UP_X = 61;
         public static double RED_UP_Y = 85;

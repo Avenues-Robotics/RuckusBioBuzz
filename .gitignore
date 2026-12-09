@@ -86,3 +86,6 @@ __pycache__/
 
 *.swp
 *.swo
+
+# Portfolio assets live outside the code repo
+docs/portfolio/

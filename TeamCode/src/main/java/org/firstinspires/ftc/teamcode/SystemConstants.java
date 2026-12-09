@@ -42,7 +42,54 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class Turret {
+        public static boolean REVERSED = false;
+        public static double TICKS_PER_DEG = 0;
+        public static double MIN_DEG = -90;
+        public static double MAX_DEG = 90;
+        public static double KP = 0.02;
+        public static double KI = 0;
+        public static double KD = 0.001;
+        public static double KS = 0.04;
+        public static double I_LIMIT = 10;
+        public static double MAX_POWER = 0.6;
+        public static double AIM_TOL_DEG = 0.5;
+        public static double SETTLED_RATE_DEG_S = 5;
+    }
 
+    @Config
+    @Configurable
+    public static class Hood {
+        public static double SERVO_AT_60 = 0.5;
+        public static double SERVO_AT_90 = 0.5;
+    }
+
+    @Config
+    @Configurable
+    public static class Depollinator {
+        public static double UP = 0.5;
+        public static double DOWN = 0.5;
+    }
+
+    @Config
+    @Configurable
+    public static class Names {
+        public static String FLYWHEEL = "flywheel";
+        public static String TURRET = "turret";
+        public static String HOOD = "hood";
+        public static String GATE = "gate";
+        public static String DEPOLLINATOR = "depollinator";
+        public static String INTAKE_LEFT = "intakeLeft";
+        public static String INTAKE_RIGHT = "intakeRight";
+    }
+
+    @Config
+    @Configurable
+    public static class Tuner {
+        public static double MAX_FLYWHEEL_SPEED = 2800;
+        public static double JOG_MAX_POWER = 0.3;
+        public static double SHOT_OPEN_S = 0.35;
+        public static double SHOT_FEED_POWER = 1.0;
+        public static double CLIENT_TIMEOUT_S = 30;
     }
 
     @Config

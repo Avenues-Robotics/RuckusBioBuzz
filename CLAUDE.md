@@ -89,7 +89,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │                                        the autos token-for-token; BLUE is NOT a pure mirror). A re-export drops the hand-wiring
 │                                        (AutoMechanisms, AutoConstants durations, eventDone hook): transplant statics + buildPaths only
 ├── modules/                             compute only, no hardware: HoodRegression (2026-12-09: per distance three (speed, hood deg) pairs that score -> hood for the MEASURED flywheel speed; host check tools/mechtune/HoodRegressionCheck.java), predictiveAiming, shootingRegression (zoneCheck + the zone map REMOVED 2026-12-05)
-├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03); HiveAim (camera aim step before the gate opens, 2026-12-05)
+├── systems/                             mechanisms (write hardware): v2 TurretMotor (motor + encoder PID, SystemConstants.Turret) and Hood (60-90 deg -> servo, SystemConstants.Hood), 2026-12-09; quals robot: intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03); HiveAim (camera aim step before the gate opens, 2026-12-05)
 ├── helpers/                             HivePosition, Alliance, PoseStorage (autos clear at init + save in stop(), TeleOp init take()s it once),
 │                                        AimOffsets (driver 2's coach-perspective aim shift + flywheel offset; host check AimOffsetsCheck.java)
 ├── field/biobuzz_field.json             BIOBUZZ obstacles - ONE source: the visualizer imports it, the bring-up field fence loads it
@@ -99,6 +99,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 ├── diagnostics/tests/                   blobDetectionTest, colorTunerTest, rangeTest, spinUpTest
 ├── diagnostics/autosim/                 DIAGNOSTIC ONLY - Auto Dry Run RED/BLUE: the real auto on blocks, SimLocalizer pose (follower's
 │                                        own powers through the swerve mixer's limits), /field + logcat AutoDryRun. Path timing is sim-only
+├── diagnostics/tuner/                   DIAGNOSTIC ONLY - "Mechanism Tuner v2" OpMode + http://192.168.43.1:8080/tuner (2026-12-09, v2 robot): flywheel PIDF + step test, hood calibration (Mark 60/90), turret zero / scale (turns) / wire limits / PID + step test, shot table builder (shots logged in FIRST/tuner_shots.csv -> HoodRegression.TABLE live), gate / depollinator / intake / hive camera; hardware names in SystemConstants.Names; host tools/mechtune/tuner.py, Claude task tools/mechtune/TUNER_TASK.md
 ├── diagnostics/tuning/                  DIAGNOSTIC ONLY — "Mechanism Tuner" OpMode + /tune dashboard (+ /tune/qual one-day qual page:
 │                                         relocalize + Park turret (Turret.RESET_POSE, as TeleOp relocalize), hive end nudged X (in front) / Y (beside) then copied to all four (hiveNudge, hiveFromOne; ray solve still on the backend), Mirror RED <-> BLUE, regression follow; hive/regression apply LIVE, not restored on STOP): flywheel PIDF
 │                                         (step / kick / shot recovery / ff sweep, step-trial overlay), shooter gate
@@ -130,6 +131,7 @@ tools/swervetune/                        HOST-SIDE Python harness
 ├── robot.py          front door for a Claude session: check/state/cmd/drive/stop/constants/foresight (ROBOT_CONTROL.md)
 ├── pedrocheck.py     VALIDATION through the real Pedro follower: suite / .pp path / report (TUNING_TASK.md)
 └── ftcdash.py        FTC Dashboard WebSocket client (robot.py estop uses its STOP)
+tools/mechtune/tuner.py                  HOST-SIDE client for Mechanism Tuner v2: check / state / cmd / set / flystep / turretstep (metrics -> runs/tuner_trials.jsonl) / shots / export [--write] (SystemConstants + HoodRegression.TABLE)
 tools/mechtune/mechtune.py               HOST-SIDE front door for Mechanism Tuner + `ask`/`say` operator banners
                                          (works under any OpMode); task prompt: MECHANISM_TUNING_TASK.md
 ```

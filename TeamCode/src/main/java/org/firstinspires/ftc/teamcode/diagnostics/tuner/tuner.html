@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mechanism Tuner v2</title>
+<style>
+  :root { --bg:#111418; --panel:#1b2027; --line:#2c333d; --text:#e6e9ee; --dim:#8d96a3; --accent:#4fa3ff; --good:#3ecf8e; --bad:#ff5d5d; --warn:#f5b942; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:5; display:flex; gap:12px; align-items:center; padding:8px 12px; background:#0b0d10; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header b { font-size:15px; }
+  #stop { margin-left:auto; background:var(--bad); color:#fff; border:0; font-weight:700; font-size:16px; padding:10px 22px; border-radius:6px; cursor:pointer; }
+  .dot { width:10px; height:10px; border-radius:50%; display:inline-block; background:var(--bad); }
+  .dot.on { background:var(--good); }
+  #msg { color:var(--warn); }
+  nav { display:flex; gap:2px; padding:0 12px; background:#0b0d10; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  nav button { background:none; border:0; color:var(--dim); padding:10px 14px; cursor:pointer; font-size:14px; border-bottom:2px solid transparent; }
+  nav button.on { color:var(--text); border-color:var(--accent); }
+  main { padding:12px; max-width:1200px; }
+  section { display:none; }
+  section.on { display:block; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; flex:1 1 340px; }
+  .card h3 { margin:0 0 8px; font-size:14px; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
+  label { display:inline-flex; gap:6px; align-items:center; margin:4px 10px 4px 0; color:var(--dim); }
+  input[type=number], input[type=text], textarea { background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:5px 6px; width:90px; font:inherit; }
+  textarea { width:100%; height:110px; font-family:ui-monospace, monospace; font-size:12px; }
+  button.b { background:#2a3340; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:6px 12px; margin:3px 4px 3px 0; cursor:pointer; }
+  button.b:hover { border-color:var(--accent); }
+  button.go { background:#1d4f86; }
+  .big { font-size:26px; font-weight:700; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-variant-numeric:tabular-nums; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+  canvas { width:100%; height:200px; background:#0d1014; border:1px solid var(--line); border-radius:4px; }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  td, th { border-bottom:1px solid var(--line); padding:4px 6px; text-align:right; }
+  th { color:var(--dim); font-weight:500; }
+  .scored { color:var(--good); } .missed { color:var(--bad); }
+  .changed { background:#3a3012; }
+  pre { white-space:pre-wrap; background:#0d1014; border:1px solid var(--line); border-radius:4px; padding:8px; font-size:12px; }
+  .hint { color:var(--dim); font-size:12px; margin:4px 0; }
+  .metrics { font-family:ui-monospace, monospace; font-size:12px; color:var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="live"></span><b>Mechanism Tuner v2</b>
+  <span id="started"></span>
+  <span id="volts"></span>
+  <span id="msg"></span>
+  <button id="stop" onclick="cmd({cmd:'stop'})">STOP</button>
+</header>
+<nav id="tabs"></nav>
+<main>
+
+<section id="fly" data-title="Flywheel & hood">
+  <div class="row">
+    <div class="card">
+      <h3>Flywheel</h3>
+      <div class="big"><span id="flySpeed">-</span> <span class="hint">ticks/s</span></div>
+      <div class="kv"><span>target</span><span id="flyTarget">-</span><span>current</span><span id="flyAmps">-</span></div>
+      <label>speed <input type="number" id="flySet" value="1800" step="50"></label>
+      <button class="b go" onclick="cmd({cmd:'fly', value:v('flySet')})">Spin</button>
+      <button class="b" onclick="cmd({cmd:'fly', value:0})">Off</button>
+      <canvas id="flyChart"></canvas>
+      <div class="hint">blue = target, green = measured, last 10 s</div>
+    </div>
+    <div class="card">
+      <h3>Hub velocity PIDF</h3>
+      <label>P <input type="number" id="fp" step="1"></label>
+      <label>I <input type="number" id="fi" step="0.1"></label>
+      <label>D <input type="number" id="fd" step="0.1"></label>
+      <label>F <input type="number" id="ff" step="0.1"></label>
+      <button class="b go" onclick="cmd({cmd:'flyPidf', p:v('fp'), i:v('fi'), d:v('fd'), f:v('ff')})">Write</button>
+      <button class="b" onclick="loadPidf()">Reload current</button>
+      <h3 style="margin-top:12px">Step test</h3>
+      <label>from <input type="number" id="flyFrom" value="1200"></label>
+      <label>to <input type="number" id="flyTo" value="1800"></label>
+      <label>hold s <input type="number" id="flyHold" value="2.5" step="0.5"></label>
+      <button class="b go" onclick="flyStep()">Run step</button>
+      <div class="metrics" id="flyMetrics"></div>
+      <div class="hint">Shot dips: use the Shot table tab - every shot logs the speed at the gate and the lowest speed after it.</div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="card">
+      <h3>Hood</h3>
+      <div class="kv"><span>angle</span><span id="hoodDeg">-</span><span>servo</span><span id="hoodPos">-</span></div>
+      <label>angle <input type="number" id="hoodSet" value="75" min="60" max="90" step="0.5"></label>
+      <button class="b go" onclick="cmd({cmd:'hood', value:v('hoodSet')})">Go to angle</button>
+      <h3 style="margin-top:12px">Calibrate</h3>
+      <div class="hint">Move the servo by raw position until the hood is at 60 deg (flattest shot), Mark 60. Then 90 deg, Mark 90. Until both are marked the hood does not move on angle commands.</div>
+      <label>servo <input type="number" id="hoodRaw" value="0.5" step="0.01" min="0" max="1"></label>
+      <button class="b" onclick="nudge('hoodRaw',-0.01,'hood')">-</button>
+      <button class="b" onclick="nudge('hoodRaw',0.01,'hood')">+</button>
+      <button class="b go" onclick="cmd({cmd:'servo', name:'hood', value:v('hoodRaw')})">Set</button>
+      <button class="b" onclick="cmd({cmd:'mark', value:'hood60'})">Mark 60</button>
+      <button class="b" onclick="cmd({cmd:'mark', value:'hood90'})">Mark 90</button>
+    </div>
+  </div>
+</section>
+
+<section id="turret" data-title="Turret">
+  <div class="row">
+    <div class="card">
+      <h3>Turret</h3>
+      <div class="big"><span id="tDeg">-</span> deg</div>
+      <div class="kv">
+        <span>target</span><span id="tTarget">-</span>
+        <span>rate</span><span id="tRate">-</span>
+        <span>power</span><span id="tPower">-</span>
+        <span>encoder ticks</span><span id="tTicks">-</span>
+        <span>closed loop</span><span id="tHold">-</span>
+        <span>at target</span><span id="tAt">-</span>
+      </div>
+      <label>angle <input type="number" id="tSet" value="0" step="1"></label>
+      <button class="b go" onclick="cmd({cmd:'turret', value:v('tSet')})">Go</button>
+      <button class="b" onclick="cmd({cmd:'turretOff'})">Release</button>
+      <canvas id="tChart"></canvas>
+      <div class="hint">blue = target, green = angle, orange = power x 100</div>
+    </div>
+    <div class="card">
+      <h3>1. Zero and scale</h3>
+      <div class="hint">Point the turret straight forward (wires centered), Zero here. Then turn it by hand a whole number of turns (or jog) back to forward, enter the turns, Set scale.</div>
+      <button class="b" onclick="cmd({cmd:'turretZero'})">Zero here</button>
+      <label>turns <input type="number" id="turns" value="2" step="1"></label>
+      <button class="b go" onclick="cmd({cmd:'turns', value:v('turns')})">Set scale</button>
+      <h3 style="margin-top:12px">2. Jog and mark wire limits</h3>
+      <div class="hint">Hold to jog (stops 0.3 s after release). Jogging ignores the limits.</div>
+      <label>power <input type="number" id="jogPower" value="0.15" step="0.05"></label>
+      <button class="b" onpointerdown="jogStart(-1)" onpointerup="jogStop()" onpointerleave="jogStop()">&#9664; jog</button>
+      <button class="b" onpointerdown="jogStart(1)" onpointerup="jogStop()" onpointerleave="jogStop()">jog &#9654;</button>
+      <button class="b" onclick="cmd({cmd:'mark', value:'turretMin'})">Mark min</button>
+      <button class="b" onclick="cmd({cmd:'mark', value:'turretMax'})">Mark max</button>
+      <div class="kv"><span>MIN_DEG</span><span id="tMin">-</span><span>MAX_DEG</span><span id="tMax">-</span><span>TICKS_PER_DEG</span><span id="tScale">-</span></div>
+      <h3 style="margin-top:12px">3. PID</h3>
+      <label>KP <input type="number" id="KP" step="0.005"></label>
+      <label>KI <input type="number" id="KI" step="0.001"></label>
+      <label>KD <input type="number" id="KD" step="0.0005"></label>
+      <label>KS <input type="number" id="KS" step="0.01"></label>
+      <label>MAX_POWER <input type="number" id="MAX_POWER" step="0.05"></label>
+      <button class="b go" onclick="writeTurretGains()">Write</button>
+      <button class="b" onclick="loadTurretGains()">Reload current</button>
+      <h3 style="margin-top:12px">Step test</h3>
+      <label>from <input type="number" id="tFrom" value="0"></label>
+      <label>to <input type="number" id="tTo" value="30"></label>
+      <label>hold s <input type="number" id="tHoldS" value="1.5" step="0.5"></label>
+      <button class="b go" onclick="turretStep()">Run step</button>
+      <div class="metrics" id="tMetrics"></div>
+    </div>
+  </div>
+</section>
+
+<section id="shots" data-title="Shot table">
+  <div class="row">
+    <div class="card">
+      <h3>Shoot</h3>
+      <label>distance in <input type="number" id="dist" step="1"></label>
+      <button class="b" onclick="cmd({cmd:'distance', value:v('dist')})">Set</button>
+      <button class="b" onclick="cmd({cmd:'distance', value:'camera'})">From camera</button>
+      <span class="hint">now: <span id="distNow">-</span></span><br>
+      <label>speed <input type="number" id="shotSpeed" value="1800" step="25"></label>
+      <label>hood <input type="number" id="shotHood" value="75" step="0.5"></label>
+      <button class="b go" onclick="cmd({cmd:'fly', value:v('shotSpeed')}); cmd({cmd:'hood', value:v('shotHood')})">Set speed + hood</button>
+      <button class="b go" style="background:#7a3d0b" onclick="cmd({cmd:'shoot'})">SHOOT one</button>
+      <div class="kv"><span>flywheel</span><span id="shotFly">-</span></div>
+      <div class="hint">For each distance find three pairs that score: full speed, about halfway down the post-shot dip, and the bottom of the dip. Lower the speed setpoint on purpose to find the slower pairs.</div>
+    </div>
+    <div class="card">
+      <h3>Build the table</h3>
+      <div class="hint">Tick exactly three scored shots per distance, Build. Edit if needed, Apply live (HoodRegression.TABLE), then Export.</div>
+      <button class="b go" onclick="buildRows()">Build from ticked</button>
+      <button class="b" onclick="cmd({cmd:'table', value:rowsText()})">Apply live</button>
+      <textarea id="rows" placeholder="distance, speed1, hood1, speed2, hood2, speed3, hood3 (one row per line)"></textarea>
+      <pre id="tableJava"></pre>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Shot log <span class="hint">(kept on the hub in FIRST/tuner_shots.csv)</span></h3>
+    <table><thead><tr><th>use</th><th>#</th><th>distance</th><th>setpoint</th><th>at gate</th><th>dipped to</th><th>hood</th><th>result</th><th></th></tr></thead><tbody id="shotRows"></tbody></table>
+  </div>
+</section>
+
+<section id="servos" data-title="Gate, intake, camera">
+  <div class="row">
+    <div class="card">
+      <h3>Gate</h3>
+      <div class="kv"><span>position</span><span id="gatePos">-</span><span>open / closed</span><span id="gateMarks">-</span></div>
+      <label>servo <input type="number" id="gateRaw" value="0.5" step="0.01"></label>
+      <button class="b" onclick="nudge('gateRaw',-0.01,'gate')">-</button>
+      <button class="b" onclick="nudge('gateRaw',0.01,'gate')">+</button>
+      <button class="b go" onclick="cmd({cmd:'servo', name:'gate', value:v('gateRaw')})">Set</button>
+      <button class="b" onclick="cmd({cmd:'mark', value:'gateOpen'})">Mark open</button>
+      <button class="b" onclick="cmd({cmd:'mark', value:'gateClosed'})">Mark closed</button><br>
+      <button class="b" onclick="cmd({cmd:'gate', value:'open'})">Open</button>
+      <button class="b" onclick="cmd({cmd:'gate', value:'closed'})">Close</button>
+    </div>
+    <div class="card">
+      <h3>Depollinator</h3>
+      <div class="kv"><span>position</span><span id="depPos">-</span><span>up / down</span><span id="depMarks">-</span></div>
+      <label>servo <input type="number" id="depRaw" value="0.5" step="0.01"></label>
+      <button class="b" onclick="nudge('depRaw',-0.01,'depollinator')">-</button>
+      <button class="b" onclick="nudge('depRaw',0.01,'depollinator')">+</button>
+      <button class="b go" onclick="cmd({cmd:'servo', name:'depollinator', value:v('depRaw')})">Set</button>
+      <button class="b" onclick="cmd({cmd:'mark', value:'depUp'})">Mark up</button>
+      <button class="b" onclick="cmd({cmd:'mark', value:'depDown'})">Mark down</button><br>
+      <button class="b" onclick="cmd({cmd:'dep', value:'up'})">Up</button>
+      <button class="b" onclick="cmd({cmd:'dep', value:'down'})">Down</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="card">
+      <h3>Intake</h3>
+      <label>left <input type="number" id="inL" value="1" step="0.1"></label>
+      <label>right <input type="number" id="inR" value="1" step="0.1"></label>
+      <button class="b go" onclick="cmd({cmd:'intake', left:v('inL'), right:v('inR')})">Run</button>
+      <button class="b" onclick="cmd({cmd:'intake', left:0, right:0})">Stop</button><br>
+      <label><input type="checkbox" id="revL" onchange="cmd({cmd:'set', key:'Intake.INTAKE_LEFT_REVERSED', value:this.checked})"> left reversed</label>
+      <label><input type="checkbox" id="revR" onchange="cmd({cmd:'set', key:'Intake.INTAKE_RIGHT_REVERSED', value:this.checked})"> right reversed</label>
+      <div class="hint">Run one side at a time and tick reversed until both pull pollen in.</div>
+    </div>
+    <div class="card">
+      <h3>Hive camera</h3>
+      <button class="b" onclick="cmd({cmd:'camera', value:'on'})">Camera on</button>
+      <button class="b" onclick="cmd({cmd:'camera', value:'off'})">Off</button>
+      <button class="b" onclick="cmd({cmd:'alliance', value:'red'})">Red</button>
+      <button class="b" onclick="cmd({cmd:'alliance', value:'blue'})">Blue</button>
+      <button class="b go" onclick="cmd({cmd:'camStats', value:10})">10 s still test</button>
+      <div class="kv">
+        <span>alliance</span><span id="camAlliance">-</span>
+        <span>hive</span><span id="camHive">-</span>
+        <span>correction</span><span id="camCorr">-</span>
+        <span>distance</span><span id="camDist">-</span>
+        <span>tags seen</span><span id="camTags">-</span>
+        <span>fps</span><span id="camFps">-</span>
+      </div>
+      <div class="hint" id="camStats"></div>
+    </div>
+  </div>
+</section>
+
+<section id="claude" data-title="Claude prompts">
+  <div class="card">
+    <h3>Flywheel PIDF</h3>
+    <pre id="pFly">Tune the v2 flywheel velocity PIDF. Follow tools/mechtune/TUNER_TASK.md, section "Flywheel". The Mechanism Tuner v2 OpMode is running (it idles until commanded). Use tools/mechtune/tuner.py: flystep for steps, shots for the dip log. Feed-forward first, then P, then check shot recovery. Report every trial with battery volts, and finish with tuner.py export (dry run) for me to review.</pre>
+    <button class="b" onclick="copy('pFly')">Copy</button>
+  </div>
+  <div class="card">
+    <h3>Turret PID</h3>
+    <pre id="pTur">Tune the v2 turret position PID. Follow tools/mechtune/TUNER_TASK.md, section "Turret". The Mechanism Tuner v2 OpMode is running. Check TICKS_PER_DEG and the wire limits are set first (Turret page), then use tools/mechtune/tuner.py turretstep for small steps (5 deg) and large steps (60 deg) both directions. Tune KS, then KP, then KD; KI only if a steady error remains. Report rise, overshoot, settle and steady error per trial, and finish with tuner.py export (dry run).</pre>
+    <button class="b" onclick="copy('pTur')">Copy</button>
+  </div>
+</section>
+
+<section id="export" data-title="Export">
+  <div class="card">
+    <h3>Changed since INIT</h3>
+    <table><thead><tr><th style="text-align:left">value</th><th>at INIT</th><th>now</th></tr></thead><tbody id="exportRows"></tbody></table>
+    <p class="hint">Write them into SystemConstants.java from the laptop:</p>
+    <pre>python tools/mechtune/tuner.py export          (dry run)
+python tools/mechtune/tuner.py export --write  (splice into SystemConstants.java and HoodRegression.TABLE)</pre>
+  </div>
+</section>
+
+</main>
+<script>
+const S = { state:null, fly:[], tur:[], ticked:new Set(), formsLoaded:false };
+const $ = id => document.getElementById(id);
+const v = id => $(id).value;
+const fmt = (x, d=1) => x === null || x === undefined || Number.isNaN(x) ? '-' : Number(x).toFixed(d);
+
+for (const sec of document.querySelectorAll('section')) {
+  const b = document.createElement('button');
+  b.textContent = sec.dataset.title;
+  b.onclick = () => show(sec.id);
+  b.id = 'tab-' + sec.id;
+  $('tabs').appendChild(b);
+}
+function show(id) {
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.id === 'tab-' + id));
+  location.hash = id;
+}
+show(location.hash.slice(1) || 'fly');
+
+async function cmd(params) {
+  const q = new URLSearchParams(params).toString();
+  try { await fetch('/tuner/cmd?' + q); } catch (e) { $('msg').textContent = 'robot not reachable'; }
+}
+function nudge(id, step, servo) {
+  $(id).value = Math.max(0, Math.min(1, Number(v(id)) + step)).toFixed(3);
+  cmd({cmd:'servo', name:servo, value:v(id)});
+}
+function copy(id) { navigator.clipboard.writeText($(id).textContent); }
+
+let jogTimer = null;
+function jogStart(dir) { jogStop(); const send = () => cmd({cmd:'jog', value: dir * Number(v('jogPower'))}); send(); jogTimer = setInterval(send, 150); }
+function jogStop() { if (jogTimer) { clearInterval(jogTimer); jogTimer = null; } }
+
+function loadPidf() {
+  const t = S.state.tunables;
+  $('fp').value = t['Flywheel.POLLEN_PIDF.P']; $('fi').value = t['Flywheel.POLLEN_PIDF.I'];
+  $('fd').value = t['Flywheel.POLLEN_PIDF.D']; $('ff').value = t['Flywheel.POLLEN_PIDF.F'];
+}
+function loadTurretGains() { for (const k of ['KP','KI','KD','KS','MAX_POWER']) $(k).value = S.state.tunables['Turret.' + k]; }
+async function writeTurretGains() { for (const k of ['KP','KI','KD','KS','MAX_POWER']) await cmd({cmd:'set', key:'Turret.' + k, value:v(k)}); }
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function waitFor(test, ms) { const end = Date.now() + ms; while (Date.now() < end) { if (S.state && test(S.state)) return true; await sleep(50); } return false; }
+async function recCsv() { const text = await (await fetch('/tuner/rec.csv')).text(); const lines = text.trim().split('\n'); const head = lines.shift().split(','); return lines.map(l => { const o = {}; l.split(',').forEach((x, i) => o[head[i]] = Number(x)); return o; }); }
+
+function stepMetrics(rows, key, targetKey, from, to, band) {
+  const t0 = rows.find(r => Math.abs(r[targetKey] - to) < 0.01);
+  if (!t0) return 'no step found in the recording';
+  const after = rows.filter(r => r.t >= t0.t);
+  const span = to - from, dir = Math.sign(span);
+  const at = f => { const r = after.find(r => dir * (r[key] - (from + f * span)) >= 0); return r ? r.t - t0.t : NaN; };
+  const peak = dir > 0 ? Math.max(...after.map(r => r[key])) : Math.min(...after.map(r => r[key]));
+  let settle = NaN;
+  for (let i = after.length - 1; i >= 0; i--) { if (Math.abs(after[i][key] - to) > band) { settle = i + 1 < after.length ? after[i + 1].t - t0.t : NaN; break; } if (i === 0) settle = 0; }
+  const tail = after.filter(r => r.t > after[after.length - 1].t - 0.3);
+  const ss = tail.reduce((a, r) => a + (r[key] - to), 0) / Math.max(1, tail.length);
+  return `rise 10-90%: ${fmt((at(0.9) - at(0.1)) * 1000, 0)} ms   overshoot: ${fmt(100 * dir * (peak - to) / Math.abs(span), 1)}%   settle (±${band}): ${fmt(settle * 1000, 0)} ms   steady error: ${fmt(ss, 2)}   volts: ${fmt(after[0].volts, 2)}`;
+}
+async function flyStep() {
+  const from = Number(v('flyFrom')), to = Number(v('flyTo')), hold = Number(v('flyHold'));
+  $('flyMetrics').textContent = 'spinning to ' + from + ' ...';
+  await cmd({cmd:'fly', value:from});
+  await waitFor(s => Math.abs(s.fly.speed - from) < 0.02 * from, 6000);
+  await sleep(500);
+  await cmd({cmd:'rec', value:'on'}); await sleep(200);
+  await cmd({cmd:'fly', value:to}); await sleep(hold * 1000);
+  await cmd({cmd:'rec', value:'off'}); await sleep(300);
+  $('flyMetrics').textContent = stepMetrics(await recCsv(), 'flyVel', 'flyTarget', from, to, Math.max(20, 0.02 * Math.abs(to)));
+}
+async function turretStep() {
+  const from = Number(v('tFrom')), to = Number(v('tTo')), hold = Number(v('tHoldS'));
+  $('tMetrics').textContent = 'moving to ' + from + ' ...';
+  await cmd({cmd:'turret', value:from});
+  await waitFor(s => s.turret.atTarget, 4000);
+  await sleep(300);
+  await cmd({cmd:'rec', value:'on'}); await sleep(200);
+  await cmd({cmd:'turret', value:to}); await sleep(hold * 1000);
+  await cmd({cmd:'rec', value:'off'}); await sleep(300);
+  $('tMetrics').textContent = stepMetrics(await recCsv(), 'turretDeg', 'turretTarget', from, to, 1);
+}
+
+function buildRows() {
+  const shots = S.state.shots.filter(s => S.ticked.has(s.id) && s.result === 'scored');
+  const byDist = {};
+  for (const s of shots) (byDist[Math.round(s.distance)] ||= []).push(s);
+  const lines = [];
+  for (const d of Object.keys(byDist).sort((a, b) => a - b)) {
+    const group = byDist[d];
+    if (group.length !== 3) { lines.push('# ' + d + ' in: ' + group.length + ' ticked, need 3'); continue; }
+    lines.push([d, ...group.flatMap(s => [Math.round(s.speed), s.hood])].join(', '));
+  }
+  $('rows').value = lines.join('\n');
+  javaPreview();
+}
+function rowsText() { return v('rows').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).join(';'); }
+function javaPreview() {
+  const rows = rowsText().split(';').filter(Boolean);
+  $('tableJava').textContent = 'public static double[][] TABLE = {\n' + rows.map(r => '        {' + r.split(',').map(x => x.trim()).join(', ') + '},').join('\n') + '\n};';
+}
+$('rows').addEventListener('input', javaPreview);
+
+function chart(canvas, series, colors) {
+  const c = $(canvas), w = c.width = c.clientWidth * devicePixelRatio, h = c.height = c.clientHeight * devicePixelRatio, g = c.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  const all = series.flat().filter(p => p[1] !== null && !Number.isNaN(p[1]));
+  if (all.length < 2) return;
+  const t1 = Math.max(...all.map(p => p[0])), t0 = t1 - 10;
+  let lo = Math.min(...all.map(p => p[1])), hi = Math.max(...all.map(p => p[1]));
+  if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
+  g.fillStyle = '#8d96a3'; g.font = (11 * devicePixelRatio) + 'px system-ui';
+  g.fillText(fmt(hi, 0), 4, 12 * devicePixelRatio); g.fillText(fmt(lo, 0), 4, h - 4);
+  series.forEach((pts, i) => {
+    g.strokeStyle = colors[i]; g.lineWidth = 1.5 * devicePixelRatio; g.beginPath();
+    pts.filter(p => p[0] >= t0).forEach((p, j) => { const x = (p[0] - t0) / 10 * w, y = h - (p[1] - lo) / (hi - lo) * h; j ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+  });
+}
+
+function render(s) {
+  $('live').classList.toggle('on', !!s.live);
+  if (!s.live) { $('msg').textContent = s.message || 'not live'; return; }
+  $('started').textContent = s.started ? 'RUNNING' : 'INIT (press START)';
+  $('volts').textContent = fmt(s.volts, 2) + ' V';
+  $('msg').textContent = s.message + (s.missing ? '  |  missing: ' + s.missing : '');
+  const t = s.tunables, now = performance.now() / 1000;
+  if (!S.formsLoaded) { loadPidf(); loadTurretGains(); S.formsLoaded = true; }
+
+  $('flySpeed').textContent = fmt(s.fly.speed, 0); $('flyTarget').textContent = fmt(s.fly.target, 0); $('flyAmps').textContent = fmt(s.fly.amps, 2) + ' A';
+  S.fly.push([now, s.fly.target, s.fly.speed]); S.fly = S.fly.filter(p => p[0] > now - 10);
+  chart('flyChart', [S.fly.map(p => [p[0], p[1]]), S.fly.map(p => [p[0], p[2]])], ['#4fa3ff', '#3ecf8e']);
+  $('hoodDeg').textContent = fmt(s.hood.deg, 1) + ' deg'; $('hoodPos').textContent = fmt(s.hood.pos, 3) + '   (60 = ' + t['Hood.SERVO_AT_60'] + ', 90 = ' + t['Hood.SERVO_AT_90'] + ')';
+
+  const tu = s.turret;
+  if (tu.present) {
+    $('tDeg').textContent = tu.calibrated ? fmt(tu.deg, 2) : 'no scale';
+    $('tTarget').textContent = fmt(tu.target, 1); $('tRate').textContent = fmt(tu.rate, 1) + ' deg/s'; $('tPower').textContent = fmt(tu.power, 3);
+    $('tTicks').textContent = fmt(tu.ticks, 0); $('tHold').textContent = tu.hold ? 'ON' : 'off'; $('tAt').textContent = tu.atTarget ? 'yes' : 'no';
+    S.tur.push([now, tu.target, tu.deg, tu.power * 100]); S.tur = S.tur.filter(p => p[0] > now - 10);
+    chart('tChart', [S.tur.map(p => [p[0], p[1]]), S.tur.map(p => [p[0], p[2]]), S.tur.map(p => [p[0], p[3]])], ['#4fa3ff', '#3ecf8e', '#f5b942']);
+  } else { $('tDeg').textContent = 'not in config'; }
+  $('tMin').textContent = t['Turret.MIN_DEG']; $('tMax').textContent = t['Turret.MAX_DEG']; $('tScale').textContent = t['Turret.TICKS_PER_DEG'];
+
+  $('distNow').textContent = s.distance === null ? 'not set' : fmt(s.distance, 1) + ' in';
+  $('shotFly').textContent = fmt(s.fly.speed, 0) + ' / ' + fmt(s.fly.target, 0) + ' ticks/s, hood ' + fmt(s.hood.deg, 1);
+  const body = s.shots.slice().reverse().map(x => `<tr><td><input type="checkbox" ${S.ticked.has(x.id) ? 'checked' : ''} onchange="this.checked ? S.ticked.add(${x.id}) : S.ticked.delete(${x.id})"></td><td>${x.id}</td><td>${fmt(x.distance, 1)}</td><td>${fmt(x.target, 0)}</td><td>${fmt(x.speed, 0)}</td><td>${fmt(x.min, 0)}</td><td>${fmt(x.hood, 1)}</td><td class="${x.result}">${x.result || '?'}</td><td><button class="b" onclick="cmd({cmd:'result', id:${x.id}, value:'scored'})">scored</button><button class="b" onclick="cmd({cmd:'result', id:${x.id}, value:'missed'})">missed</button><button class="b" onclick="cmd({cmd:'result', id:${x.id}, value:'delete'})">x</button></td></tr>`).join('');
+  if ($('shotRows').dataset.last !== JSON.stringify(s.shots)) { $('shotRows').innerHTML = body; $('shotRows').dataset.last = JSON.stringify(s.shots); }
+  if (!$('rows').value && s.table.length) { $('rows').value = s.table.map(r => r.join(', ')).join('\n'); javaPreview(); }
+
+  $('gatePos').textContent = fmt(s.gate, 3); $('gateMarks').textContent = t['Gate.openPos'] + ' / ' + t['Gate.closePos'];
+  $('depPos').textContent = fmt(s.dep, 3); $('depMarks').textContent = t['Depollinator.UP'] + ' / ' + t['Depollinator.DOWN'];
+  $('revL').checked = t['Intake.INTAKE_LEFT_REVERSED'] === 'true'; $('revR').checked = t['Intake.INTAKE_RIGHT_REVERSED'] === 'true';
+  const cam = s.camera;
+  $('camAlliance').textContent = s.alliance; $('camHive').textContent = cam.on ? (cam.hive || 'not seen') : 'camera off';
+  $('camCorr').textContent = cam.hive ? fmt(cam.correction, 2) + ' deg (+ = right)' : '-'; $('camDist').textContent = cam.hive ? fmt(cam.hiveDistance, 1) + ' in' : '-';
+  $('camTags').textContent = cam.hive ? cam.tagsPercent + '%' : '-'; $('camFps').textContent = cam.on ? fmt(cam.fps, 1) : '-'; $('camStats').textContent = cam.stats;
+
+  $('exportRows').innerHTML = Object.keys(t).filter(k => t[k] !== s.initial[k]).map(k => `<tr class="changed"><td style="text-align:left">${k}</td><td>${s.initial[k]}</td><td>${t[k]}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:left">nothing changed</td></tr>';
+}
+
+async function poll() {
+  try { S.state = await (await fetch('/tuner/state')).json(); render(S.state); }
+  catch (e) { $('live').classList.remove('on'); $('msg').textContent = 'robot not reachable'; }
+  setTimeout(poll, 100);
+}
+poll();
+</script>
+</body>
+</html>

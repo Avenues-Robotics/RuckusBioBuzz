@@ -11,7 +11,7 @@ import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.teamcode.auto.BlueSoloAuto;
 import org.firstinspires.ftc.teamcode.auto.RedSoloAuto;
 import org.firstinspires.ftc.teamcode.auto.modules.AutoMechanisms;
-import org.firstinspires.ftc.teamcode.fieldview.FieldView;
+import org.firstinspires.ftc.teamcode.diagnostics.fieldview.FieldView;
 import org.firstinspires.ftc.teamcode.helpers.PoseStorage;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 

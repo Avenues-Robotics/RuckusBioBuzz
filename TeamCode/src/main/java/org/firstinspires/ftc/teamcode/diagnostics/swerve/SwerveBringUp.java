@@ -639,7 +639,7 @@ public class SwerveBringUp extends OpMode {
     private double fenceRobotW = SystemConstants.Zone.ROBOT_WIDTH;
 
     private static final String FIELD_RESOURCE =
-            "/org/firstinspires/ftc/teamcode/field/biobuzz_field.json";
+            "/org/firstinspires/ftc/teamcode/diagnostics/field/biobuzz_field.json";
 
     /** Keep-outs are checked against a circle of the footprint's half-diagonal: any heading. */
     private double fenceRobotRadius() {

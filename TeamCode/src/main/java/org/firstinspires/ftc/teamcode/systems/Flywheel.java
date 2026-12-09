@@ -26,7 +26,6 @@ public class Flywheel {
     private double filteredVolts = Double.NaN;
     private double appliedFScale = 1.0;
     private long lastCompNs;
-    /** TeleOp driver 2 (helpers/AimOffsets): ticks/s added to the regression target - its y-intercept. */
     private double speedOffset;
     public Flywheel(HardwareMap hardwareMap, Turret aiming) {
         regression = new ShootingRegression(aiming);
@@ -47,14 +46,6 @@ public class Flywheel {
         flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
                 new com.qualcomm.robotcore.hardware.PIDFCoefficients(pidf.P, pidf.I, pidf.D, pidf.F * fScale));
     }
-
-    /**
-     * Voltage-compensated feed-forward. The hub's velocity F is a fixed fraction of full power per tick/s, so
-     * the same F gives less speed on a lower battery: 2026-11-15 the pollen wheel sat 2.5% under 2400 at
-     * 11.9 V and 0.9% under at 12.6 V on the same gains. Every F_COMP_UPDATE_MS this re-applies the PIDF with
-     * F x (F_NOMINAL_VOLTS / battery volts), battery volts smoothed with time constant F_COMP_TAU_S, only when
-     * the factor moved by more than 0.5%, clamped to [0.85, 1.25] against a bad reading.
-     */
     private void compensateF() {
         if (!SystemConstants.Flywheel.F_VOLTAGE_COMP || battery == null) return;
         long now = System.nanoTime();
@@ -76,7 +67,6 @@ public class Flywheel {
         speedOffset = ticksPerSecond;
     }
 
-    /** The wheel always runs at the full regression target (+ driver 2's offset), wherever the robot is. */
     public void update(){
         compensateF();
         pollenTarget = Math.max(0, regression.shooterspeedpollen() + speedOffset);
@@ -85,9 +75,7 @@ public class Flywheel {
         pollenVelocity = pollenFlywheel.getVelocity();
     }
     public double pollenVelocity() { return pollenVelocity; }
-    /** What the wheel is commanded right now: the regression target (always - no idle speed). */
     public double pollenCommand() { return pollenCommand; }
-    /** F multiplier currently applied by the voltage compensation (1.0 when off). */
     public double fScale() { return appliedFScale; }
     public boolean atSpeedPollen() { return atSpeedPollen(SystemConstants.Flywheel.AT_SPEED_FRACTION); }
     public boolean atSpeedPollen(double fraction) { return atSpeed(pollenVelocity, pollenTarget, fraction); }

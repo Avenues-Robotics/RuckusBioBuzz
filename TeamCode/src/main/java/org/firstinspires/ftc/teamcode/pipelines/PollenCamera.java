@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.robotcore.external.ClassFactory;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.SystemConstants;
-import org.firstinspires.ftc.teamcode.fieldview.CameraFeed;
+import org.firstinspires.ftc.teamcode.diagnostics.fieldview.CameraFeed;
 import org.firstinspires.ftc.vision.VisionPortal;
 
 import java.util.List;

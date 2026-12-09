@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.fieldview;
+package org.firstinspires.ftc.teamcode.diagnostics.fieldview;
 
 import com.pedropathing.math.Pose;
 

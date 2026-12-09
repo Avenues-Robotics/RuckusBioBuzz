@@ -88,7 +88,7 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   └── visualizerAutos/*.pp             visualizer sources: Red/BlueSoloAuto.pp (rebuilt from the Java 2026-11-15, export reproduces
 │                                        the autos token-for-token; BLUE is NOT a pure mirror). A re-export drops the hand-wiring
 │                                        (AutoMechanisms, AutoConstants durations, eventDone hook): transplant statics + buildPaths only
-├── modules/                             compute only, no hardware: predictiveAiming, shootingRegression (zoneCheck + the zone map REMOVED 2026-12-05)
+├── modules/                             compute only, no hardware: HoodRegression (2026-12-09: per distance three (speed, hood deg) pairs that score -> hood for the MEASURED flywheel speed; host check tools/mechtune/HoodRegressionCheck.java), predictiveAiming, shootingRegression (zoneCheck + the zone map REMOVED 2026-12-05)
 ├── systems/                             mechanisms (write hardware): intake, shooter (flywheels; owns turret), turret (aiming, was modules/aimingSystem), gate, scoopula (CONTINUOUS-ROTATION servo, no sensor: timed down/up moves + hold powers, SystemConstants.Scoopula SCOOP_*, 2026-12-03); HiveAim (camera aim step before the gate opens, 2026-12-05)
 ├── helpers/                             HivePosition, Alliance, PoseStorage (autos clear at init + save in stop(), TeleOp init take()s it once),
 │                                        AimOffsets (driver 2's coach-perspective aim shift + flywheel offset; host check AimOffsetsCheck.java)

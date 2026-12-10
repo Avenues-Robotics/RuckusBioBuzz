@@ -42,7 +42,8 @@ public class HiveTagTest extends OpMode {
 
         for (HiveTags.Hive hive : hiveTags.all()) {
             telemetry.addLine();
-            telemetry.addLine(hive.name + (hive.active ? "  ACTIVE (facing up)" : "  tipped down (ignored)"));
+            telemetry.addLine(hive.name + (hive.active ? "  ACTIVE (facing up)" : "  not active (ignored)"));
+            telemetry.addData("  opening tilt deg (+ up)", "%.1f", hive.tiltDeg);
             telemetry.addData("  tags seen %", hive.percentOfTags);
             telemetry.addData("  correction deg", "%.2f", hive.correctionDeg);
             telemetry.addData("  distance in", "%.1f", hive.distanceIn);

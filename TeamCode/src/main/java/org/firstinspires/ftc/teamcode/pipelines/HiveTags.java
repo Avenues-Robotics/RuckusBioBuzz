@@ -32,6 +32,7 @@ public class HiveTags {
         public double distanceIn;
         public double heightAboveCameraIn;
         public boolean active;
+        public double tiltDeg;
         public long frameNanos;
 
         public double ageMs() {
@@ -126,7 +127,9 @@ public class HiveTags {
         double[] row = camera(point(d, 0, SDK_ROW_Y, SDK_ROW_Z));
         double[] center = camera(point(d, 0, SDK_ROW_Y + above, SDK_ROW_Z + behind));
         double[] upSide = camera(point(d, 0, SDK_ROW_Y + 1, SDK_ROW_Z));
-        boolean active = upSide[1] < row[1];
+        // Opening axis above the camera's horizontal: about +/-35..65 deg for a resting CELL, near 0 mid-TIP.
+        double tiltDeg = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, row[1] - upSide[1]))));
+        boolean active = tiltDeg > SystemConstants.HiveTags.ACTIVE_MIN_TILT_DEG;
 
         double yaw = Math.toRadians(SystemConstants.HiveTags.CAM_YAW_RIGHT_DEG);
         double right = center[0] * Math.cos(yaw) + center[2] * Math.sin(yaw) + SystemConstants.HiveTags.CAM_RIGHT_OF_TURRET_IN;
@@ -139,6 +142,7 @@ public class HiveTags {
         hive.distanceIn = Math.hypot(right, forward);
         hive.heightAboveCameraIn = -center[1];
         hive.active = active;
+        hive.tiltDeg = tiltDeg;
         hive.frameNanos = d.frameAcquisitionNanoTime;
         return hive;
     }

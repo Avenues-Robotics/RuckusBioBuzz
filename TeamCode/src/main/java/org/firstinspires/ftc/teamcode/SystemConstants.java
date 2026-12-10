@@ -199,6 +199,10 @@ public final class SystemConstants {
         // length, PROVISIONAL: manual summary ~14 in, photos 14-18 in. Tape it: cap to back of rim, / 2.
         public static double AIM_ABOVE_TAG_ROW_IN = 4.45;
         public static double AIM_BEHIND_TAGS_IN = 7;
+        // A CELL counts as ACTIVE only when its opening points at least this far above the camera's horizontal
+        // (a CELL caught mid-TIP is neither). Photos 2026-12-10: up CELLs +23.6..+65.9, tipped -21.4..-64.3 deg
+        // (n=35, phone camera pitched and rolled; the +23.6 / -21.4 pair was a HIVE being pushed by hand).
+        public static double ACTIVE_MIN_TILT_DEG = 10;
     }
 
     @Config

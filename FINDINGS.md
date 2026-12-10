@@ -2451,3 +2451,15 @@ and distances are approximate. Scripts: session scratchpad (`hivetags_photos.py`
   `CAMERA_UPSIDE_DOWN` on.
 - **Open, shipped:** `systems/Turret` picks the UP/DOWN end by the robot's half of the field
   (`HivePosition.upper`), not by which CELL is up. After a TIP it aims at the tipped CELL.
+
+### 2026-12-10 (later) - harder photos: HIVE pushed mid-TIP, hand over the tags; 1-tag vs 2-tag aim
+
+Three more phone photos (8-10): the red HIVE pushed by hand, a hand covering three red tags. Same host replay.
+- Active call 35/35 correct over all 9 photos (up 18, tipped 17 incl. partial views). Opening tilt above the
+  camera's horizontal: up CELLs +23.6..+65.9 deg, tipped -21.4..-64.3 (phone pitched and rolled); the closest
+  pair (+23.6 / -21.4) is the HIVE being pushed. New `ACTIVE_MIN_TILT_DEG` 10: a CELL near level (mid-TIP)
+  is neither, so `find()` returns nothing rather than a CELL that is moving.
+- Occlusion, every CELL with >= 3 tags re-solved from subsets vs all tags seen: **2 tags** n=69, correction
+  error median 0.02 deg, p90 0.08, max 0.37; distance median 0.2 in, max 1.3. **1 tag** n=65 (IPPE): median
+  0.11 deg, p90 0.49, **max 4.87 deg / 11.3 in** - most of the left-right room at 7 ft. `MIN_PERCENT_OF_TAGS`
+  stays 50 (2 tags). Photo 10's hand-covered red CELL (1 tag) is therefore dropped, as intended.

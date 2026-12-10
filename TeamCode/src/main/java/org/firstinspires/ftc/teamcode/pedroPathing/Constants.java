@@ -751,7 +751,7 @@ public class Constants {
         return new Follower(localizer, drivetrain, new Foresight(foresightConfig));
     }
 
-    // Auto Dry Run hook (diagnostics/autosim/AutoDryRun, REMOVED 2026-12-10 - nothing sets these now). Set ONLY for the
+    // Auto Dry Run hook (diagnostics/autosim/AutoDryRun - never set by competition code). Set ONLY for the
     // duration of the wrapped auto's init() (try/finally), so a stale static cannot reach a real auto: while
     // set, createFollower builds the follower on the simulated localizer and the wrapped (recording) swerve,
     // and requireForesightMeasured() lets the simulated follower through. null = normal behaviour.

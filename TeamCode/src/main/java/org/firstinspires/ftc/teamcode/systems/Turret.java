@@ -49,8 +49,18 @@ public class Turret {
         hold();
     }
 
+    private double wantedAngleDeg() {
+        if (parked) {
+            return SystemConstants.Turret.PARK_DEG;
+        }
+        if (lockForward) {
+            return 0;
+        }
+        return bearingToGoalDeg() + cameraTrimDeg;
+    }
+
     private void aim() {
-        double wanted = parked ? SystemConstants.Turret.PARK_DEG : lockForward ? 0 : bearingToGoalDeg() + cameraTrimDeg;
+        double wanted = wantedAngleDeg();
         double nearest = wanted + 360 * Math.round((targetDeg - wanted) / 360);
         double reachable = nearest;
         if (reachable > SystemConstants.Turret.MAX_DEG) reachable -= 360;
@@ -127,13 +137,8 @@ public class Turret {
         goalOffsetY = dy;
     }
 
-    /** Camera micro-adjustment on top of the odometry aim, degrees, + left (modules/ShotSequence). */
     public void setCameraTrimDeg(double deg) {
         cameraTrimDeg = deg;
-    }
-
-    public double cameraTrimDeg() {
-        return cameraTrimDeg;
     }
 
     public void setLockForward(boolean lock) {

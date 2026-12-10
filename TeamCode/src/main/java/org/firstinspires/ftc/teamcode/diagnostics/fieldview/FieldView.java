@@ -8,7 +8,6 @@ public final class FieldView {
     private static volatile long publishedAtNs;
     private static long lastPublishNs;
 
-    // Were SystemConstants.FieldView / Field, removed in 68faed17 (values as they stood at 39f0d947).
     public static double PUBLISH_INTERVAL_MS = 50;
     static final double FIELD_SIZE = 141.5;
     static final double ROBOT_LENGTH = 18;

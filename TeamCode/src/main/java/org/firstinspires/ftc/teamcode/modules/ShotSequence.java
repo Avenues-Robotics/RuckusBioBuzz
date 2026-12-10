@@ -1,120 +1,163 @@
 package org.firstinspires.ftc.teamcode.modules;
 
-/**
- * Right-trigger shot, compute only (no hardware). Shooter feeds it the turret / flywheel / camera state each loop
- * and applies trimDeg() to the turret and feeding() to the intakes + gate.
- *
- * AIM    trigger held, turret on its odometry aim (trim reset to 0) until it is aimed.
- * LOOK   one camera look: the first frame taken after the turret was aimed. A hive -> trim by its correction and
- *        SETTLE; none within cameraWaitS -> FIRE on odometry alone (never blocks the driver).
- * SETTLE wait for the turret to be aimed again with the trim.
- * FIRE   open the gate + run the intakes when readyToShoot; close if it stops being ready once the gate has been
- *        open minGateOpenS; reopen when ready. No second camera look until the trigger is let go.
- * Trigger released -> IDLE: gate shut, intakes off, trim back to 0.
- *
- * Turret degrees are + LEFT (Turret.bearingToGoalDeg); the camera's correction is + RIGHT (HiveTags), hence the
- * minus in LOOK. Host check: tools/mechtune/ShotSequenceCheck.java.
- */
 public class ShotSequence {
-    public enum Phase { IDLE, AIM, LOOK, SETTLE, FIRE }
+    public enum Phase {
+        IDLE,
+        AIM,
+        LOOK,
+        SETTLE,
+        FIRE
+    }
 
-    // Copied from SystemConstants.Shooter by Shooter every loop (Dashboard-live); defaults match it.
     public boolean useCamera = true;
     public double cameraWaitS = 0.35;
     public double maxTrimDeg = 8;
     public double minGateOpenS = 0.3;
 
     private Phase phase = Phase.IDLE;
-    private double trimDeg;
-    private boolean feeding;
-    private long lookStartNanos;
-    private long gateOpenedNanos;
-    private boolean cameraUsed;
+    private double trimDeg = 0;
+    private boolean feeding = false;
+    private boolean cameraUsed = false;
     private double lastCorrectionDeg = Double.NaN;
+    private long lookStartNanos = 0;
+    private long gateOpenedNanos = 0;
 
-    /**
-     * @param hiveSeen          an own-alliance ACTIVE CELL is in view (HiveTags.find)
-     * @param hiveCorrectionDeg its correction, + = turn right
-     * @param hiveFrameNanos    when that frame was taken (System.nanoTime base)
-     */
-    public void update(long nowNanos, boolean pressed, boolean turretAimed, boolean readyToShoot,
-                       boolean hiveSeen, double hiveCorrectionDeg, long hiveFrameNanos) {
-        if (!pressed) {
-            phase = Phase.IDLE;
-            feeding = false;
-            trimDeg = 0;
+    public void update(
+            long nowNanos,
+            boolean triggerHeld,
+            boolean turretAimed,
+            boolean readyToShoot,
+            boolean hiveSeen,
+            double hiveCorrectionRightDeg,
+            long hiveFrameNanos
+    ) {
+        if (!triggerHeld) {
+            reset();
             return;
         }
+
+        if (phase == Phase.IDLE) {
+            startNewPull();
+        }
+
         switch (phase) {
-            case IDLE:
-                phase = Phase.AIM;
-                trimDeg = 0;
-                cameraUsed = false;
-                lastCorrectionDeg = Double.NaN;
-                // fall through: the turret may already be aimed
             case AIM:
-                if (!turretAimed) break;
-                if (!useCamera) {
-                    phase = Phase.FIRE;
-                    break;
-                }
-                phase = Phase.LOOK;
-                lookStartNanos = nowNanos;
+                aim(nowNanos, turretAimed);
                 break;
             case LOOK:
-                if (hiveSeen && hiveFrameNanos >= lookStartNanos) {
-                    lastCorrectionDeg = hiveCorrectionDeg;
-                    trimDeg = Math.max(-maxTrimDeg, Math.min(maxTrimDeg, trimDeg - hiveCorrectionDeg));
-                    cameraUsed = true;
-                    phase = Phase.SETTLE;
-                } else if ((nowNanos - lookStartNanos) / 1e9 >= cameraWaitS) {
-                    phase = Phase.FIRE;
-                }
+                look(nowNanos, hiveSeen, hiveCorrectionRightDeg, hiveFrameNanos);
                 break;
             case SETTLE:
-                // a trim of a fraction of a degree can leave the turret "aimed" on the very next loop; that is fine
-                if (turretAimed) phase = Phase.FIRE;
+                settle(turretAimed);
                 break;
-            case FIRE:
+            default:
                 break;
         }
-        if (phase == Phase.FIRE) {
-            if (!feeding && readyToShoot) {
-                feeding = true;
-                gateOpenedNanos = nowNanos;
-            } else if (feeding && !readyToShoot && (nowNanos - gateOpenedNanos) / 1e9 >= minGateOpenS) {
-                feeding = false;
-            }
+
+        updateFeeding(nowNanos, readyToShoot);
+    }
+
+    private void reset() {
+        phase = Phase.IDLE;
+        feeding = false;
+        trimDeg = 0;
+    }
+
+    private void startNewPull() {
+        phase = Phase.AIM;
+        trimDeg = 0;
+        cameraUsed = false;
+        lastCorrectionDeg = Double.NaN;
+    }
+
+    private void aim(long nowNanos, boolean turretAimed) {
+        if (!turretAimed) {
+            return;
+        }
+
+        if (useCamera) {
+            phase = Phase.LOOK;
+            lookStartNanos = nowNanos;
         } else {
+            phase = Phase.FIRE;
+        }
+    }
+
+    private void look(long nowNanos, boolean hiveSeen, double correctionRightDeg, long frameNanos) {
+        boolean frameIsFresh = frameNanos >= lookStartNanos;
+
+        if (hiveSeen && frameIsFresh) {
+            applyCameraCorrection(correctionRightDeg);
+            phase = Phase.SETTLE;
+            return;
+        }
+
+        if (secondsBetween(lookStartNanos, nowNanos) >= cameraWaitS) {
+            phase = Phase.FIRE;
+        }
+    }
+
+    private void applyCameraCorrection(double correctionRightDeg) {
+        double correctionLeftDeg = -correctionRightDeg;
+        double newTrimDeg = trimDeg + correctionLeftDeg;
+
+        trimDeg = clamp(newTrimDeg, -maxTrimDeg, maxTrimDeg);
+        lastCorrectionDeg = correctionRightDeg;
+        cameraUsed = true;
+    }
+
+    private void settle(boolean turretAimed) {
+        if (turretAimed) {
+            phase = Phase.FIRE;
+        }
+    }
+
+    private void updateFeeding(long nowNanos, boolean readyToShoot) {
+        if (phase != Phase.FIRE) {
+            feeding = false;
+            return;
+        }
+
+        if (!feeding && readyToShoot) {
+            feeding = true;
+            gateOpenedNanos = nowNanos;
+            return;
+        }
+
+        boolean gateOpenLongEnough = secondsBetween(gateOpenedNanos, nowNanos) >= minGateOpenS;
+        if (feeding && !readyToShoot && gateOpenLongEnough) {
             feeding = false;
         }
+    }
+
+    private static double secondsBetween(long startNanos, long endNanos) {
+        return (endNanos - startNanos) / 1e9;
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     public Phase phase() {
         return phase;
     }
 
-    /** Turret trim from the camera, degrees, + left. */
     public double trimDeg() {
         return trimDeg;
     }
 
-    /** Gate open + intakes feeding. */
     public boolean feeding() {
         return feeding;
     }
 
-    /** This trigger pull got a camera correction (false = shooting on odometry alone). */
     public boolean cameraUsed() {
         return cameraUsed;
     }
 
-    /** The camera's correction this pull, + right; NaN if none. */
     public double lastCorrectionDeg() {
         return lastCorrectionDeg;
     }
 
-    /** True while the sequence wants a camera frame: Shooter only asks HiveTags then. */
     public boolean looking() {
         return phase == Phase.LOOK;
     }

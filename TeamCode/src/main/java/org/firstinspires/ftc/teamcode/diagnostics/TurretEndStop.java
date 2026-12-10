@@ -19,16 +19,10 @@ public final class TurretEndStop {
     private TurretEndStop() {
     }
 
-    /**
-     * 2026-12-10: the v2 turret is a motor (systems/Turret, since 2026-12-09); no servo turns a turret any
-     * more, so nothing is clamped. Kept so the servo test OpModes still build; if a turret servo comes back,
-     * restore the limits from git (39f0d947).
-     */
     public static boolean isTurret(String servoName) {
         return false;
     }
 
-    /** {@code p} unchanged: no turret servos on the v2 robot (see {@link #isTurret}). */
     public static double clamp(String servoName, double p) {
         return p;
     }

@@ -10,8 +10,6 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class TeleOp {
-        // Start pose when no auto handed one over (PoseStorage empty): the old relocalize corners (2026-12-05).
-        // Place the robot there, or the turret aims from a wrong pose.
         public static double RED_START_X = 7.5;
         public static double RED_START_Y = 132.5;
         public static double RED_START_HEADING_DEG = 270;
@@ -37,8 +35,6 @@ public final class SystemConstants {
 
         public static double MIN_GATE_OPEN_S = 0.3;
         public static double HOLD_SPEED_FRACTION = 0.20;
-        // Right trigger (modules/ShotSequence): one camera micro-adjustment before the gate opens.
-        // No own-alliance ACTIVE CELL within CAMERA_WAIT_S of the turret being aimed -> fire on odometry alone.
         public static boolean CAMERA_NUDGE = true;
         public static double CAMERA_WAIT_S = 0.35;
         public static double MAX_CAMERA_TRIM_DEG = 8;

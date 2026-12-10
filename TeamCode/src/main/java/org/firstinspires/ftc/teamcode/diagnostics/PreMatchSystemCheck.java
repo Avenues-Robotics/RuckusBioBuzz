@@ -93,9 +93,6 @@ public class PreMatchSystemCheck extends OpMode {
     private double maxServoPowerThisStep;
 
     // Mechanisms - null when missing from the active config (already recorded as a failure).
-    // v2 robot (2026-12-10): one flywheel, gate, two intakes. The quals robot's nectar flywheel, servo
-    // turrets and scoopula are gone; the motor turret is not moved here (no wire limits in this check -
-    // Mechanism Tuner v2 tests it).
     private DcMotorEx flywheel;
     private DcMotorEx intakeLeft;
     private DcMotorEx intakeRight;

@@ -5,18 +5,12 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.SystemConstants;
+import org.firstinspires.ftc.teamcode.SystemConstants.Shooter.robotState;
 import org.firstinspires.ftc.teamcode.helpers.Alliance;
 import org.firstinspires.ftc.teamcode.modules.HoodRegression;
 import org.firstinspires.ftc.teamcode.modules.ShotSequence;
 import org.firstinspires.ftc.teamcode.pipelines.HiveTags;
 
-/**
- * Turret + flywheel + hood + gate + both intake motors. The flywheel always runs at the regression speed for the
- * odometry distance and the hood follows the measured speed. setShoot(true) (TeleOp: driver 1 right trigger) runs
- * modules/ShotSequence: odometry aim, one camera micro-adjustment (HiveTags, own alliance, ACTIVE CELL only), then
- * the gate opens and both intakes feed (Intake SHOOT) while the turret is aimed and HoodRegression.canShoot.
- * One Gate object: Intake drives it, so nothing else may open or close it.
- */
 public class Shooter {
     private final Turret turret;
     private final Flywheel flywheel;
@@ -27,55 +21,121 @@ public class Shooter {
     private final Alliance alliance;
     private final ShotSequence sequence = new ShotSequence();
 
-    private boolean shootPressed;
-    private SystemConstants.Shooter.robotState idleIntake = SystemConstants.Shooter.robotState.STOP;
-    private double speedOffset;
-    private double distance;
+    private boolean triggerHeld = false;
+    private robotState intakeWhenNotShooting = robotState.STOP;
+    private double speedOffset = 0;
+    private double distance = 0;
     private String lastHive = "";
 
-    /** hiveTags may be null (no camera): the sequence then shoots on odometry alone. */
     public Shooter(HardwareMap hardwareMap, Follower follower, Alliance alliance, HiveTags hiveTags) {
-        turret = new Turret(hardwareMap, follower, alliance);
-        flywheel = new Flywheel(hardwareMap);
-        hood = new Hood(hardwareMap);
-        gate = new Gate(hardwareMap);
-        intake = new Intake(hardwareMap, gate);
+        this.turret = new Turret(hardwareMap, follower, alliance);
+        this.flywheel = new Flywheel(hardwareMap);
+        this.hood = new Hood(hardwareMap);
+        this.gate = new Gate(hardwareMap);
+        this.intake = new Intake(hardwareMap, gate);
         this.hiveTags = hiveTags;
         this.alliance = alliance;
     }
 
     public void update() {
-        sequence.useCamera = SystemConstants.Shooter.CAMERA_NUDGE && hiveTags != null && hiveTags.portal != null;
+        copySettingsIntoSequence();
+
+        HiveTags.Hive hive = lookForHive();
+        runSequence(hive);
+
+        aimTurret();
+        spinUpFlywheel();
+        setHood();
+        runIntake();
+    }
+
+    private void copySettingsIntoSequence() {
+        sequence.useCamera = cameraAvailable() && SystemConstants.Shooter.CAMERA_NUDGE;
         sequence.cameraWaitS = SystemConstants.Shooter.CAMERA_WAIT_S;
         sequence.maxTrimDeg = SystemConstants.Shooter.MAX_CAMERA_TRIM_DEG;
         sequence.minGateOpenS = SystemConstants.Shooter.MIN_GATE_OPEN_S;
+    }
 
-        HiveTags.Hive hive = sequence.looking() && sequence.useCamera ? hiveTags.find(alliance) : null;
-        if (hive != null) lastHive = hive.name;
-        sequence.update(System.nanoTime(), shootPressed, turret.aimed(), readyToShoot(),
-                hive != null, hive == null ? 0 : hive.correctionDeg, hive == null ? 0 : hive.frameNanos);
+    private boolean cameraAvailable() {
+        return hiveTags != null && hiveTags.portal != null;
+    }
 
+    private HiveTags.Hive lookForHive() {
+        if (!sequence.useCamera || !sequence.looking()) {
+            return null;
+        }
+
+        HiveTags.Hive hive = hiveTags.find(alliance);
+        if (hive != null) {
+            lastHive = hive.name;
+        }
+        return hive;
+    }
+
+    private void runSequence(HiveTags.Hive hive) {
+        boolean hiveSeen = hive != null;
+        double correctionDeg = 0;
+        long frameNanos = 0;
+
+        if (hiveSeen) {
+            correctionDeg = hive.correctionDeg;
+            frameNanos = hive.frameNanos;
+        }
+
+        sequence.update(
+                System.nanoTime(),
+                triggerHeld,
+                turret.aimed(),
+                readyToShoot(),
+                hiveSeen,
+                correctionDeg,
+                frameNanos
+        );
+    }
+
+    private void aimTurret() {
         turret.setCameraTrimDeg(sequence.trimDeg());
         turret.update();
         distance = turret.distance();
-        flywheel.setTarget(HoodRegression.targetSpeed(distance) + speedOffset);
-        flywheel.update();
-        hood.setAngle(HoodRegression.hood(distance, flywheel.velocity()));
+    }
 
-        intake.update(sequence.feeding() ? SystemConstants.Shooter.robotState.SHOOT : idleIntake);
+    private void spinUpFlywheel() {
+        double targetSpeed = HoodRegression.targetSpeed(distance) + speedOffset;
+        flywheel.setTarget(targetSpeed);
+        flywheel.update();
+    }
+
+    private void setHood() {
+        double hoodDeg = HoodRegression.hood(distance, flywheel.velocity());
+        hood.setAngle(hoodDeg);
+    }
+
+    private void runIntake() {
+        if (sequence.feeding()) {
+            intake.update(robotState.SHOOT);
+        } else {
+            intake.update(intakeWhenNotShooting);
+        }
     }
 
     private boolean readyToShoot() {
-        return turret.aimed() && HoodRegression.canShoot(distance, flywheel.velocity());
+        return turret.aimed() && canShootNow();
     }
 
-    public void setShoot(boolean pressed) {
-        shootPressed = pressed;
+    public boolean canShootNow() {
+        return HoodRegression.canShoot(distance, flywheel.velocity());
     }
 
-    /** What the intakes do when not shooting (INTAKE / REJECT / STOP); SHOOT is ignored here. */
-    public void setIdleIntake(SystemConstants.Shooter.robotState state) {
-        idleIntake = state == SystemConstants.Shooter.robotState.SHOOT ? SystemConstants.Shooter.robotState.STOP : state;
+    public void setShoot(boolean held) {
+        triggerHeld = held;
+    }
+
+    public void setIdleIntake(robotState state) {
+        if (state == robotState.SHOOT) {
+            intakeWhenNotShooting = robotState.STOP;
+        } else {
+            intakeWhenNotShooting = state;
+        }
     }
 
     public boolean shooting() {
@@ -100,10 +160,6 @@ public class Shooter {
 
     public String lastHive() {
         return lastHive;
-    }
-
-    public boolean canShootNow() {
-        return HoodRegression.canShoot(distance, flywheel.velocity());
     }
 
     public void setAimOffsets(double goalDx, double goalDy, double speedOffset) {

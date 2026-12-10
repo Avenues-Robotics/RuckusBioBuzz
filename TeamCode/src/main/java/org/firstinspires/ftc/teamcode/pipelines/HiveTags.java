@@ -39,6 +39,9 @@ public class HiveTags {
         }
     }
 
+    private static final double SDK_ROW_Y = 7.1874;
+    private static final double SDK_ROW_Z = -5.622;
+
     public final AprilTagProcessor tags;
     public final VisionPortal portal;
     public String status;
@@ -112,9 +115,12 @@ public class HiveTags {
     }
 
     private Hive solve(AprilTagClusterDetection d) {
-        double below = SystemConstants.HiveTags.TAG_ROW_BELOW_CENTER_IN;
-        double[] upright = camera(point(d, 0, 0, 0));
-        double[] upsideDown = camera(point(d, 0, 2 * below, 0));
+        // SDK cluster frame (AprilTagGameDatabase.getBioBuzzCluster): x right, y down, z into the hive;
+        // the tag row's center sits at (0, 7.1874, -5.622). Upside-down strip = frame turned 180 deg about z.
+        double above = SystemConstants.HiveTags.AIM_ABOVE_TAG_ROW_IN;
+        double behind = SystemConstants.HiveTags.AIM_BEHIND_TAGS_IN;
+        double[] upright = camera(point(d, 0, SDK_ROW_Y - above, SDK_ROW_Z + behind));
+        double[] upsideDown = camera(point(d, 0, SDK_ROW_Y + above, SDK_ROW_Z + behind));
         boolean tagsUpsideDown = upsideDown[1] < upright[1];
         double[] center = tagsUpsideDown ? upsideDown : upright;
 

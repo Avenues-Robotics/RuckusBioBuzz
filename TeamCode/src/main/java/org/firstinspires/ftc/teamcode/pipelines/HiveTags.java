@@ -31,7 +31,7 @@ public class HiveTags {
         public double correctionDeg;
         public double distanceIn;
         public double heightAboveCameraIn;
-        public boolean tagsUpsideDown;
+        public boolean active;
         public long frameNanos;
 
         public double ageMs() {
@@ -96,6 +96,7 @@ public class HiveTags {
         Hive best = null;
         for (Hive hive : all()) {
             if (!hive.name.startsWith(alliance.name())) continue;
+            if (!hive.active) continue;
             if (hive.percentOfTags < SystemConstants.HiveTags.MIN_PERCENT_OF_TAGS) continue;
             if (Math.abs(hive.correctionDeg) > SystemConstants.HiveTags.MAX_CORRECTION_DEG) continue;
             if (best == null || Math.abs(hive.correctionDeg) < Math.abs(best.correctionDeg)) best = hive;
@@ -115,14 +116,17 @@ public class HiveTags {
     }
 
     private Hive solve(AprilTagClusterDetection d) {
-        // SDK cluster frame (AprilTagGameDatabase.getBioBuzzCluster): x right, y down, z into the hive;
-        // the tag row's center sits at (0, 7.1874, -5.622). Upside-down strip = frame turned 180 deg about z.
+        // SDK cluster frame (AprilTagGameDatabase.getBioBuzzCluster): x right, y down, z into the CELL; the tag
+        // row's center is at (0, 7.1874, -5.622). On the practice hive the IDs run the other way from how the strip
+        // reads, so the SDK frame sits 180 deg about z from the printed strip: the CELL opening is on the SDK +y
+        // side (host replay of 6 photos, 2026-12-10, FINDINGS). The whole CELL turns with the HIVE, so +y points
+        // up on the up-facing (ACTIVE) CELL and down on the tipped one.
         double above = SystemConstants.HiveTags.AIM_ABOVE_TAG_ROW_IN;
         double behind = SystemConstants.HiveTags.AIM_BEHIND_TAGS_IN;
-        double[] upright = camera(point(d, 0, SDK_ROW_Y - above, SDK_ROW_Z + behind));
-        double[] upsideDown = camera(point(d, 0, SDK_ROW_Y + above, SDK_ROW_Z + behind));
-        boolean tagsUpsideDown = upsideDown[1] < upright[1];
-        double[] center = tagsUpsideDown ? upsideDown : upright;
+        double[] row = camera(point(d, 0, SDK_ROW_Y, SDK_ROW_Z));
+        double[] center = camera(point(d, 0, SDK_ROW_Y + above, SDK_ROW_Z + behind));
+        double[] upSide = camera(point(d, 0, SDK_ROW_Y + 1, SDK_ROW_Z));
+        boolean active = upSide[1] < row[1];
 
         double yaw = Math.toRadians(SystemConstants.HiveTags.CAM_YAW_RIGHT_DEG);
         double right = center[0] * Math.cos(yaw) + center[2] * Math.sin(yaw) + SystemConstants.HiveTags.CAM_RIGHT_OF_TURRET_IN;
@@ -134,7 +138,7 @@ public class HiveTags {
         hive.correctionDeg = Math.toDegrees(Math.atan2(right, forward)) + SystemConstants.HiveTags.AIM_TRIM_DEG;
         hive.distanceIn = Math.hypot(right, forward);
         hive.heightAboveCameraIn = -center[1];
-        hive.tagsUpsideDown = tagsUpsideDown;
+        hive.active = active;
         hive.frameNanos = d.frameAcquisitionNanoTime;
         return hive;
     }

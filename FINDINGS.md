@@ -2423,3 +2423,31 @@ through FTC Dashboard by tools/mechtune/feed_ab.py (randomised interleaved).
   so the ball's entry speed is part of the launch (contact time, launch angle) and the regression samples were shot
   at feed 1.0. Effect of feed speed on where a single ball lands: NOT measured. Keeping 0.6 would need the
   regression re-recorded at 0.6. The knob stays (Dashboard-live).
+
+## 2026-12-10 - HiveTags on phone photos: aim at the CELL opening centre, only the up-facing (ACTIVE) CELL (diagnostic pipeline)
+
+Host replay, NOT the robot camera: 6 phone photos of the practice HIVE (both AUDIENCE CELLs up, both far CELLs
+tipped), OpenCV `DICT_APRILTAG_36h11` detection, cluster solve copied from SDK 12.0.0 `doClusterSolve` +
+`getBioBuzzCluster` geometry, `HiveTags.solve` math. Lens intrinsics GUESSED (fx 1450 / 720 px, no EXIF); angles
+and distances are approximate. Scripts: session scratchpad (`hivetags_photos.py`, `capmeasure.py`, `replay2.py`).
+
+- **Strip order vs the SDK layout.** In OpenCV's tag orientation every strip reads with its first ID on the
+  right. With the SDK order as written the fit misses by 15-55 px RMS (about a tag width); mirrored it fits to
+  0.3-1.5 px (n=23 CELL solves). OpenCV's tag-36h11 bit pattern is the published apriltag2 code rotated 180 deg
+  (IDs 0-2, assuming the official image reads MSB-first from the top-left), so the SDK most likely sees each tag
+  180 deg from OpenCV, and then the SDK layout fits the hive as is. **Unconfirmed on the robot:** Hive Tag Test
+  must show the up-facing CELL as ACTIVE with a steady distance. If it does not, the SDK library needs a custom
+  cluster.
+- **Aim point.** The SDK cluster origin (7.19 in up the strip, 5.62 in behind it) projects above the top rim.
+  Black cap on the centre post = 4.32 / 4.40 / 4.50 / 4.56 in above the tag-row centre (4 views, moves <= 0.05 in
+  for fx 1200-1700), sideways -0.99..+0.83 in. The aim is now the centre of the opening: 4.45 in up, 7 in behind
+  (BEHIND PROVISIONAL: half of ~14 in; manual summary says ~20 x 14 x 12 in, photos 14-18 in; tape it). Reason:
+  the opening centre gives equal room left and right from every angle; the front rim (cap) does only straight on.
+  Estimate, 20 x 14 in rectangle, 2.8 in POLLEN: +/-8.6 in each side straight on, +/-10.1 at 30 deg,
+  +/-8.5 at 45 deg; aiming at the cap instead leaves 3.5 in on the near side at 45 deg.
+- **ACTIVE CELL.** The whole CELL turns with the HIVE (on the tipped CELLs the cap position lands on the post end),
+  so the opening side is fixed in the SDK frame (+y). `Hive.active` = +y points up in the camera frame; `find()`
+  skips tipped CELLs. 24/24 correct on the photos (12 up, 12 tipped), unchanged with the image turned 180 deg and
+  `CAMERA_UPSIDE_DOWN` on.
+- **Open, shipped:** `systems/Turret` picks the UP/DOWN end by the robot's half of the field
+  (`HivePosition.upper`), not by which CELL is up. After a TIP it aims at the tipped CELL.

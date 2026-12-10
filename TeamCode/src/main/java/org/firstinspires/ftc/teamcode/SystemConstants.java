@@ -193,12 +193,12 @@ public final class SystemConstants {
         public static int MIN_PERCENT_OF_TAGS = 50;
         public static double MAX_CORRECTION_DEG = 8;
         public static double AIM_TRIM_DEG = 0;
-        // Aim point, from the center of the 4-tag row along the hive's own axes (follows an upside-down strip).
-        // 4.45 = the black cap on top of the center post, measured from 4 phone photos of the practice hive
-        // 2026-12-10 (4.32-4.56 in, tape-check it). The SDK's cluster origin was 7.19 up and 5.62 behind.
-        // Raise BEHIND to aim deeper into the basket.
+        // Aim point = the center of the CELL opening (equal room left and right from any angle), measured from
+        // the center of the 4-tag row along the CELL's own axes. ABOVE 4.45 = rim height at the black cap on the
+        // center post (4 phone photos 2026-12-10, 4.32-4.56 in). BEHIND 7 = half the opening's front-to-back
+        // length, PROVISIONAL: manual summary ~14 in, photos 14-18 in. Tape it: cap to back of rim, / 2.
         public static double AIM_ABOVE_TAG_ROW_IN = 4.45;
-        public static double AIM_BEHIND_TAGS_IN = 0;
+        public static double AIM_BEHIND_TAGS_IN = 7;
     }
 
     @Config

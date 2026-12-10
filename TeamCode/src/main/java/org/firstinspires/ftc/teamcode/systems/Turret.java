@@ -166,7 +166,7 @@ public class Turret {
                 && Math.abs(targetDeg - angleDeg()) <= SystemConstants.Turret.AIM_TOL_DEG
                 && Math.abs(rateDegS()) <= SystemConstants.Turret.SETTLED_RATE_DEG_S;
     }
-
+f
     public void zeroHere() {
         motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);

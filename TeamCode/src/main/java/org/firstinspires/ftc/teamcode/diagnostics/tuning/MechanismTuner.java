@@ -25,6 +25,7 @@ import org.firstinspires.ftc.teamcode.modules.ShootingRegression;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.systems.ColorCheck;
 import org.firstinspires.ftc.teamcode.systems.Flywheel;
+import org.firstinspires.ftc.teamcode.systems.Gate;
 import org.firstinspires.ftc.teamcode.systems.Intake;
 import org.firstinspires.ftc.teamcode.systems.Scoopula;
 import org.firstinspires.ftc.teamcode.systems.Shooter;
@@ -120,6 +121,7 @@ public class MechanismTuner extends OpMode {
     private double origScoopDownPower, origScoopDownMs, origScoopUpPower, origScoopUpMs, origScoopDownHold, origScoopUpHold;
 
     private Intake intakeSys;
+    private Gate gate;
     private PortMotorTest portTest;
     private String intakeError = "";
     private String intakeMode = "OFF";
@@ -285,7 +287,8 @@ public class MechanismTuner extends OpMode {
         origOffPollen = SystemConstants.Zone.yOffsetPollen;
         origOffNectar = SystemConstants.Zone.yOffsetNectar;
         try {
-            intakeSys = new Intake(hardwareMap, alliance);
+            gate = new Gate(hardwareMap);
+            intakeSys = new Intake(hardwareMap, gate);
             intakeMotors[0] = hardwareMap.tryGet(DcMotorEx.class, "intakeLeft");
             intakeMotors[1] = hardwareMap.tryGet(DcMotorEx.class, "intakeRight");
         } catch (RuntimeException e) {

@@ -12,50 +12,42 @@ public class Intake {
     private DcMotor intakeLeft, intakeRight;
     HardwareMap hardwareMap;
     private intakeState currentState = intakeState.STOP;
-    private Alliance alliance;
+    private Gate gate;
     public enum intakeState {
-        INTAKE, STOP, REJECT
+        INTAKE, STOP, REJECT, SHOOT
     }
     private int lastSign = 0;
     private long lastDriveNanos = 0;
 
-    public Intake(HardwareMap hardwareMap, Alliance alliance) {
+    public Intake(HardwareMap hardwareMap, Gate gate) {
         this.hardwareMap = hardwareMap;
-        this.alliance = alliance;
+        this.gate = gate;
 
         intakeLeft = hardwareMap.get(DcMotor.class, "intakeLeft");
         intakeRight = hardwareMap.get(DcMotor.class, "intakeRight");
         intakeLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         intakeRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
     }
-    public void setAlliance(Alliance alliance) {
-        this.alliance = alliance;
-    }
 
     public intakeState getState(){
         return currentState;
     }
 
-    public void update(boolean leftBumper, boolean rightBumper) {
-        update(leftBumper, rightBumper, SystemConstants.Intake.INTAKE_FEED_POWER);
-    }
-    public void shootFeed(boolean on) {
-        update(false, on, SystemConstants.Intake.SHOOT_FEED_POWER);
-    }
-
-    private void update(boolean leftBumper, boolean rightBumper, double feedPower) {
-        if(leftBumper){
-            currentState = intakeState.REJECT;
-        }else if(rightBumper){
-            currentState = intakeState.INTAKE;
-        }else{
-            currentState = intakeState.STOP;
-        }
+    public void update(intakeState state) {
         double power = 0;
-        if (currentState == intakeState.INTAKE) {
-            power = feedPower;
-        } else if (currentState == intakeState.REJECT) {
-            power = -feedPower;
+        boolean gateOpen = false;
+        if (state == intakeState.INTAKE) {
+            power = SystemConstants.Intake.SHOOT_FEED_POWER;
+        } else if (state == intakeState.REJECT) {
+            power = -SystemConstants.Intake.SHOOT_FEED_POWER;
+        }else if(state == intakeState.SHOOT){
+            power = SystemConstants.Intake.SHOOT_FEED_POWER;
+            gateOpen = true;
+        }
+        if(gateOpen){
+            gate.open();
+        }else{
+            gate.close();
         }
         if (SystemConstants.Intake.INTAKE_REVERSED) {
             power = -power;

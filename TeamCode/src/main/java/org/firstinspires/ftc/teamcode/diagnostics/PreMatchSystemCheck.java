@@ -10,7 +10,6 @@ import com.qualcomm.robotcore.hardware.ColorSensor;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -19,7 +18,6 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.systems.Flywheel;
 import org.firstinspires.ftc.teamcode.systems.Gate;
-import org.firstinspires.ftc.teamcode.systems.Scoopula;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -95,15 +93,14 @@ public class PreMatchSystemCheck extends OpMode {
     private double maxServoPowerThisStep;
 
     // Mechanisms - null when missing from the active config (already recorded as a failure).
-    private DcMotorEx pollenFlywheel;
-    private DcMotorEx nectarFlywheel;
+    // v2 robot (2026-12-10): one flywheel, gate, two intakes. The quals robot's nectar flywheel, servo
+    // turrets and scoopula are gone; the motor turret is not moved here (no wire limits in this check -
+    // Mechanism Tuner v2 tests it).
+    private DcMotorEx flywheel;
     private DcMotorEx intakeLeft;
     private DcMotorEx intakeRight;
-    private Servo pollenTurretServo;
-    private Servo nectarTurretServo;
     private ColorSensor colorSensor;
     private Gate shooterGate;
-    private Scoopula scoopula;
 
     private int mechIndex;
     /** Signed velocity of largest magnitude seen this step, ticks/s. */
@@ -320,22 +317,13 @@ public class PreMatchSystemCheck extends OpMode {
 
     /** Looks every mechanism device up by the names systems/ uses. Writes nothing. */
     private void initMechanisms() {
-        pollenFlywheel = device(DcMotorEx.class, "pollenTurret", "pollen flywheel");
-        nectarFlywheel = device(DcMotorEx.class, "nectarTurret", "nectar flywheel");
-        intakeLeft = device(DcMotorEx.class, "intakeLeft", "intake");
-        intakeRight = device(DcMotorEx.class, "intakeRight", "intake");
-        pollenTurretServo = device(Servo.class, "pollenTurretServo", "pollen turret");
-        nectarTurretServo = device(Servo.class, "nectarTurretServo", "nectar turret");
+        flywheel = device(DcMotorEx.class, SystemConstants.Names.FLYWHEEL, "flywheel");
+        intakeLeft = device(DcMotorEx.class, SystemConstants.Names.INTAKE_LEFT, "intake");
+        intakeRight = device(DcMotorEx.class, SystemConstants.Names.INTAKE_RIGHT, "intake");
         colorSensor = hardwareMap.tryGet(ColorSensor.class, "colorSensor");   // not on the robot since 2026-11-24: optional
-        if (device(Servo.class, "turretGate", "shooter gate") != null) {
+        if (device(Servo.class, SystemConstants.Names.GATE, "shooter gate") != null) {
             shooterGate = new Gate(hardwareMap);
         }
-        if (device(CRServo.class, "scoopula", "scoopula") != null) {
-            scoopula = new Scoopula(hardwareMap);
-        }
-
-        checkTurretTravel("Pollen", SystemConstants.Turret.POLLEN_TURRET_GEAR_RATIO);
-        checkTurretTravel("Nectar", SystemConstants.Turret.NECTAR_TURRET_GEAR_RATIO);
     }
 
     private <T> T device(Class<T> type, String name, String what) {
@@ -345,15 +333,6 @@ public class PreMatchSystemCheck extends OpMode {
                     + ") in the active config.");
         }
         return d;
-    }
-
-    /** turret.track can only reach every heading if the turret covers a full turn. */
-    private void checkTurretTravel(String name, double[] gearRatio) {
-        double range = SystemConstants.Turret.SERVO_RANGE_DEG * gearRatio[1] / gearRatio[0];
-        if (!isFinite(range) || range < 360.0) {
-            addWarning(name + " turret covers " + format(range) + " deg over the servo's travel; "
-                    + "under 360 it cannot aim at every heading.");
-        }
     }
 
     private void beginMechanismPhase() {
@@ -397,32 +376,18 @@ public class PreMatchSystemCheck extends OpMode {
         stepTimer.reset();
 
         switch (step) {
-            case POLLEN_FLYWHEEL:
-                startFlywheel(pollenFlywheel, SystemConstants.Flywheel.POLLEN_FLYWHEEL_REVERSED);
-                break;
-            case NECTAR_FLYWHEEL:
-                startFlywheel(nectarFlywheel, SystemConstants.Flywheel.NECTAR_FLYWHEEL_REVERSED);
+            case FLYWHEEL:
+                startFlywheel(flywheel, SystemConstants.Flywheel.POLLEN_FLYWHEEL_REVERSED);
                 break;
             case INTAKE:
                 // Same sign systems/intake uses for INTAKE.
                 setPower(intakeLeft, INTAKE_CHECK_POWER);
                 setPower(intakeRight, INTAKE_CHECK_POWER);
                 break;
-            case TURRETS:
-                if (pollenTurretServo != null) {
-                    pollenTurretServo.setPosition(SystemConstants.Turret.POLLEN_TURRET_CENTER);
-                }
-                if (nectarTurretServo != null) {
-                    nectarTurretServo.setPosition(SystemConstants.Turret.NECTAR_TURRET_CENTER);
-                }
-                break;
             case GATE:
                 if (shooterGate != null && shooterGate.positionsSet()) {
                     shooterGate.open();
                 }
-                break;
-            case SCOOPULA:
-                // Continuous-rotation servo, timed moves: driven every loop in runMechanismStep.
                 break;
         }
     }
@@ -431,11 +396,8 @@ public class PreMatchSystemCheck extends OpMode {
         MechStep step = MECH_STEPS[mechIndex];
 
         switch (step) {
-            case POLLEN_FLYWHEEL:
-                sampleMotor(pollenFlywheel, 0, true);
-                break;
-            case NECTAR_FLYWHEEL:
-                sampleMotor(nectarFlywheel, 0, true);
+            case FLYWHEEL:
+                sampleMotor(flywheel, 0, true);
                 break;
             case INTAKE:
                 sampleMotor(intakeLeft, 0, false);
@@ -447,12 +409,6 @@ public class PreMatchSystemCheck extends OpMode {
                         && shooterGate != null && shooterGate.positionsSet()) {
                     shooterGate.close();
                     servoReturned = true;
-                }
-                break;
-            case SCOOPULA:
-                // Down for the first half, up for the second (timed moves need update() every loop).
-                if (scoopula != null && Scoopula.calibrated()) {
-                    scoopula.update(stepTimer.seconds() < step.seconds / 2);
                 }
                 break;
             default:
@@ -476,13 +432,9 @@ public class PreMatchSystemCheck extends OpMode {
 
     private void finishMechanismStep(MechStep step) {
         switch (step) {
-            case POLLEN_FLYWHEEL:
-                setPower(pollenFlywheel, 0.0);
-                judgeFlywheel("Pollen flywheel", pollenFlywheel, "POLLEN_FLYWHEEL_REVERSED");
-                break;
-            case NECTAR_FLYWHEEL:
-                setPower(nectarFlywheel, 0.0);
-                judgeFlywheel("Nectar flywheel", nectarFlywheel, "NECTAR_FLYWHEEL_REVERSED");
+            case FLYWHEEL:
+                setPower(flywheel, 0.0);
+                judgeFlywheel("Flywheel", flywheel, "POLLEN_FLYWHEEL_REVERSED");
                 break;
             case INTAKE:
                 setPower(intakeLeft, 0.0);
@@ -490,18 +442,9 @@ public class PreMatchSystemCheck extends OpMode {
                 judgeCurrent("Intake left", intakeLeft, maxAmpsThisStep[0]);
                 judgeCurrent("Intake right", intakeRight, maxAmpsThisStep[1]);
                 break;
-            case TURRETS:
-                mechanismResults.add(pollenTurretServo == null && nectarTurretServo == null
-                        ? "Turrets: SKIPPED (missing)"
-                        : "Turrets: LOOK - both should have moved to their centre position");
-                break;
             case GATE:
                 judgeServo("Gate", shooterGate != null, shooterGate != null && shooterGate.positionsSet(),
                         "should have opened, then closed");
-                break;
-            case SCOOPULA:
-                judgeServo("Scoopula", scoopula != null, scoopula != null && Scoopula.calibrated(),
-                        "should have gone down, then back up (timed moves)");
                 break;
         }
         lastStepResult = step.label + " done";
@@ -593,8 +536,7 @@ public class PreMatchSystemCheck extends OpMode {
     }
 
     private void stopMechanisms() {
-        setPower(pollenFlywheel, 0.0);
-        setPower(nectarFlywheel, 0.0);
+        setPower(flywheel, 0.0);
         setPower(intakeLeft, 0.0);
         setPower(intakeRight, 0.0);
     }
@@ -824,12 +766,9 @@ public class PreMatchSystemCheck extends OpMode {
     }
 
     private enum MechStep {
-        POLLEN_FLYWHEEL("Pollen flywheel spin", 1.0),
-        NECTAR_FLYWHEEL("Nectar flywheel spin", 1.0),
+        FLYWHEEL("Flywheel spin", 1.0),
         INTAKE("Intake run", 0.6),
-        TURRETS("Turrets to centre", 0.8),
-        GATE("Gate open / close", 0.8),
-        SCOOPULA("Scoopula down / up", 3.0);
+        GATE("Gate open / close", 0.8);
 
         final String label;
         final double seconds;

@@ -57,7 +57,7 @@ final class RegressionSession {
     /** ShootingRegression's values at init, for the export "in the code" column and the chart. */
     final double[][][] shipped = {
             {ShootingRegression.POLLEN_COEFFS.clone(), ShootingRegression.POLLEN_RANGE.clone()},
-            {ShootingRegression.NECTAR_COEFFS.clone(), ShootingRegression.NECTAR_RANGE.clone()}};
+            {new double[]{0}, new double[]{0, 0}}};   // wheel 1 (nectar) removed in 68faed17: zero curve
     private int nextId = 1;
     private String fileError = "";
     private String json;

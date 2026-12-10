@@ -29,6 +29,7 @@ public class Turret {
     private boolean lockForward;
     private boolean parked;
     private Boolean upperHive;
+    private double cameraTrimDeg;
 
 
     public Turret(DcMotorEx motor) {
@@ -49,7 +50,7 @@ public class Turret {
     }
 
     private void aim() {
-        double wanted = parked ? SystemConstants.Turret.PARK_DEG : lockForward ? 0 : bearingToGoalDeg();
+        double wanted = parked ? SystemConstants.Turret.PARK_DEG : lockForward ? 0 : bearingToGoalDeg() + cameraTrimDeg;
         double nearest = wanted + 360 * Math.round((targetDeg - wanted) / 360);
         double reachable = nearest;
         if (reachable > SystemConstants.Turret.MAX_DEG) reachable -= 360;
@@ -124,6 +125,15 @@ public class Turret {
     public void setGoalOffset(double dx, double dy) {
         goalOffsetX = dx;
         goalOffsetY = dy;
+    }
+
+    /** Camera micro-adjustment on top of the odometry aim, degrees, + left (modules/ShotSequence). */
+    public void setCameraTrimDeg(double deg) {
+        cameraTrimDeg = deg;
+    }
+
+    public double cameraTrimDeg() {
+        return cameraTrimDeg;
     }
 
     public void setLockForward(boolean lock) {

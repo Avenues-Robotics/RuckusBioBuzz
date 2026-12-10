@@ -72,15 +72,14 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   ├── HeadingHold.java                UNUSED - no OpMode references it (2.x setTeleOpDrive era)
 │   ├── PositionalPod.java               shelved positional pod; only diagnostics/swerve uses it
 │   (Tuning.java + procedures/ = Pedro 3 AutoTune, REMOVED 2026-11-01 with Sloth; in history at cf5dcee9^, no branch)
-├── tele/TeleOp.java                      COMPETITION drive OpMode: follower.manual() from the sticks, robot-centric,
-│                                         TRANSLATION_PRIORITY 0.75 (vendored Swerve; manual only, unmeasured on the robot)
-│                                         telemetry throttled (TELEMETRY_INTERVAL_MS) and shows loop Hz = 1/mean(dt), dt mean/p90;
-│                                         flywheel velocity + turret servo writes deduped, color read throttled - all through
-│                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-12-02; class javadoc removed 2026-12-02, see init_loop telemetry):
-│                                         D1 LT intake / LB reverse / RT shoot (gate opens once the flywheel is at the regression target, 2026-12-03) / RB scoopula / Y (SCUF right paddle) or SHARE relocalize (also clears D2's aim + speed offsets, 2026-12-04),
-│                                         D1 or D2 alliance at init (X blue, B red), D2 wall snap REMOVED 2026-12-05, relocalize corner red (7.5, 132.5, 270) / blue (134, 9, 90) 2026-12-05, aim offsets + SHOOTER LOCK (turret forward,
-│                                         heading auto-aims); odometry clamped to inside the field (SystemConstants.TeleOp.WALL_CLAMP, 15 x 18 in footprint, 1 in tolerance); no auto pose (PoseStorage empty) = start at the alliance auto START_STEP (or the relocalize corner, SystemConstants.TeleOp.NO_AUTO_START_CORNER), 2026-12-04; auto-shoot REMOVED (in-zone 2026-12-03, the autos' Shoot-event autoFire 2026-12-05): the gate opens only on D1 RT; FIELD_CENTRIC: the SystemConstants comment says ON since 2026-12-03 but the code is `false` (8e9f95d) - Dashboard-live, check before a match
-├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
+├── tele/TeleOp.java                      REBUILT 2026-12-10 after 68faed17 ("fresh start") emptied it: SHOOTING ONLY, no drive yet.
+│                                         Follower only tracks the pose (IDLE = drive stopped); start pose = PoseStorage or
+│                                         SystemConstants.TeleOp *_START_*; alliance X blue / B red at init. D1 RIGHT TRIGGER held =
+│                                         modules/ShotSequence: odometry aim -> one HiveTags camera trim (own alliance, ACTIVE CELL)
+│                                         -> gate + both intakes (Intake SHOOT) while Turret.aimed && HoodRegression.canShoot.
+│                                         Host check tools/mechtune/ShotSequenceCheck.java. Fires nothing until Turret.TICKS_PER_DEG
+│                                         and HoodRegression.TABLE are set (both empty in code).
+├── auto/ REMOVED in 68faed17 (fresh start, 2026-12): the lines below describe the deleted autos; auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
 │   ├── {Red,Blue}CornerPark.java      park-only autos (2026-12-04): corner start -> LOADING ZONE, no mechanisms (modules/CornerParkAuto, G304 legality in its javadoc)
 │   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos
 │   ├── modules/FlowerWiggle.java        back-and-forth at each FLOWER, scoopula down (hand-wired steps 4 + 12 in both autos, 2026-12-02)

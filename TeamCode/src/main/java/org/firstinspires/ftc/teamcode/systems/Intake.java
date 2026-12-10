@@ -11,11 +11,8 @@ import org.firstinspires.ftc.teamcode.helpers.Alliance;
 public class Intake {
     private DcMotor intakeLeft, intakeRight;
     HardwareMap hardwareMap;
-    private intakeState currentState = intakeState.STOP;
+    private SystemConstants.Shooter.robotState currentState = SystemConstants.Shooter.robotState.STOP;
     private Gate gate;
-    public enum intakeState {
-        INTAKE, STOP, REJECT, SHOOT
-    }
     private int lastSign = 0;
     private long lastDriveNanos = 0;
 
@@ -29,18 +26,19 @@ public class Intake {
         intakeRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
     }
 
-    public intakeState getState(){
+    public SystemConstants.Shooter.robotState getState(){
         return currentState;
     }
 
-    public void update(intakeState state) {
+    public void update(SystemConstants.Shooter.robotState state) {
+        currentState = state;
         double power = 0;
         boolean gateOpen = false;
-        if (state == intakeState.INTAKE) {
-            power = SystemConstants.Intake.SHOOT_FEED_POWER;
-        } else if (state == intakeState.REJECT) {
-            power = -SystemConstants.Intake.SHOOT_FEED_POWER;
-        }else if(state == intakeState.SHOOT){
+        if (state == SystemConstants.Shooter.robotState.INTAKE) {
+            power = SystemConstants.Intake.INTAKE_FEED_POWER;
+        } else if (state == SystemConstants.Shooter.robotState.REJECT) {
+            power = -SystemConstants.Intake.INTAKE_FEED_POWER;
+        }else if(state == SystemConstants.Shooter.robotState.SHOOT){
             power = SystemConstants.Intake.SHOOT_FEED_POWER;
             gateOpen = true;
         }

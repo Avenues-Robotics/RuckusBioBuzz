@@ -18,6 +18,7 @@ public class Shooter {
     private double speedOffset;
     private double distance;
     private long gateOpenedNanos;
+    private SystemConstants.Shooter.robotState robotState;
 
     public Shooter(HardwareMap hardwareMap, Follower follower, Alliance alliance) {
         turret = new Turret(hardwareMap, follower, alliance);
@@ -29,18 +30,23 @@ public class Shooter {
     public void update() {
         turret.update();
         distance = turret.distance();
-
         flywheel.setTarget(HoodRegression.targetSpeed(distance) + speedOffset);
         flywheel.update();
 
         hood.setAngle(HoodRegression.hood(distance, flywheel.velocity()));
 
         if (gate.isOpen()) {
-            if (!shootPressed || (gateOpenLongEnough() && !readyToShoot())) gate.close();
-        } else if (shootPressed && readyToShoot()) {
+            if (robotState != SystemConstants.Shooter.robotState.SHOOT || (gateOpenLongEnough() && !readyToShoot())){
+                gate.close();
+                robotState = SystemConstants.Shooter.robotState.STOP;
+            }
+
+        } else if (robotState == SystemConstants.Shooter.robotState.SHOOT && readyToShoot()) {
             gate.open();
             gateOpenedNanos = System.nanoTime();
+            robotState = SystemConstants.Shooter.robotState.SHOOT;
         }
+
     }
 
     private boolean readyToShoot() {

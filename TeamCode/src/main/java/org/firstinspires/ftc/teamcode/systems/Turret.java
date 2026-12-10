@@ -30,6 +30,7 @@ public class Turret {
     private boolean parked;
     private Boolean upperHive;
 
+
     public Turret(DcMotorEx motor) {
         this.motor = motor;
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);

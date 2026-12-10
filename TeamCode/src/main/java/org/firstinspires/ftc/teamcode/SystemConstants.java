@@ -10,7 +10,6 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class TeleOp {
-
     }
 
     @Config
@@ -22,6 +21,10 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class Shooter {
+        public enum robotState {
+            INTAKE, STOP, REJECT, SHOOT
+        }
+
         public static double MIN_GATE_OPEN_S = 0.3;
         public static double HOLD_SPEED_FRACTION = 0.20;
     }

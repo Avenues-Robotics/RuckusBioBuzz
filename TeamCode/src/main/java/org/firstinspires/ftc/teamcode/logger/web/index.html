@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FTC Logger</title>
+  <script>
+    // Apply the saved (or system) theme before first paint to avoid a flash.
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("ftcLogger.theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") {
+        t = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      }
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <link rel="stylesheet" href="/logger/style.css" />
+</head>
+<body>
+<header class="appHeader">
+  <div class="appTitle"><img class="appLogo" src="logo.png" alt="" width="62" height="49" />FTC Logger</div>
+  <div class="robotStatus">
+    <div class="statusItem connStatus" id="hdrConn" data-state="connecting">
+      <span class="statusDot"></span><span id="hdrConnText">Connecting…</span>
+    </div>
+    <div class="statusItem" id="hdrPing" data-level="none" title="Round-trip time from this browser to the robot">
+      <span class="statusLabel">Ping</span><span id="hdrPingText" class="statusValue">—</span>
+    </div>
+    <div class="statusItem" id="hdrBatt" data-level="none" title="Lowest voltage reported by the robot's hubs">
+      <span class="statusLabel">Battery</span><span id="hdrBattText" class="statusValue">—</span>
+    </div>
+    <button id="themeToggle" class="themeToggle" type="button" title="Switch to light mode" aria-label="Switch to light mode">
+      <svg class="iconSun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2"/>
+        <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>
+      </svg>
+      <svg class="iconMoon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/>
+      </svg>
+    </button>
+  </div>
+</header>
+<div id="app">
+
+  <!-- COLUMN 1: Robot control, configurables -->
+  <aside class="panel leftPanel">
+    <!-- OpMode control (mirrors the Driver Station: select → INIT → ▶ / ■) -->
+    <div class="panelSection opCtl" data-state="unavailable" id="opCtl">
+      <div class="opCtlHeader">
+        <div class="small"><b>Robot</b></div>
+        <div class="opCtlState"><span class="opCtlDot"></span><span id="opCtlStateText">Connecting…</span></div>
+      </div>
+      <select id="opCtlSel" class="select" disabled></select>
+      <div class="opCtlButtons">
+        <button id="opCtlInit" class="opBtn opInit" title="Initialize the selected OpMode">INIT</button>
+        <button id="opCtlStart" class="opBtn opStart" title="Start" aria-label="Start">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button id="opCtlStop" class="opBtn opStop" title="Stop (Space)" aria-label="Stop" aria-keyshortcuts="Space">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+        </button>
+      </div>
+      <div id="opCtlMsg" class="small opCtlMsg"></div>
+      <div class="small opCtlKeyHint">Press <kbd>Space</kbd> to stop</div>
+    </div>
+
+    <div class="leftScroll">
+      <div class="panelSection configSection">
+        <div class="configHeader">
+          <div class="small"><b>Configurable</b></div>
+        </div>
+        <div id="configList"></div>
+        <div class="small hint">
+          Edit a value and press Enter to send it to the robot.
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- COLUMN 2: Telemetry, graph picker, plot series, datalogs -->
+  <aside class="panel telemetryPanel">
+    <div class="panelSection telemetrySection">
+      <div class="configHeader">
+        <div class="small"><b>Telemetry</b></div>
+        <span id="telemetryMeta" class="small telemetryMeta"></span>
+      </div>
+      <div id="telemetry" class="telemetry"><div class="small">No telemetry yet. INIT an OpMode to see it here.</div></div>
+    </div>
+    <div class="panelSection graphSection">
+      <div class="configHeader">
+        <div class="small"><b>Graphs</b></div>
+        <button id="openManager" class="btn btnSmall toggle">Manage Graphs</button>
+      </div>
+      <div class="small">OpMode</div>
+      <select id="opModeSel" class="select"></select>
+      <div class="small">Run</div>
+      <select id="runSel" class="select"></select>
+    </div>
+
+    <div class="panelSection series">
+      <div class="small"><b>Graph Options</b></div>
+      <div class="segToggle" role="group" aria-label="Plot style">
+        <button id="styleLines" class="btn btnSmall toggle" type="button">Lines</button>
+        <button id="stylePoints" class="btn btnSmall toggle" type="button">Points</button>
+      </div>
+      <div class="small seriesTitle"><b>Series</b></div>
+      <div id="seriesList"></div>
+    </div>
+
+    <div class="panelSection datalogSection">
+      <div class="configHeader">
+        <div class="small"><b>Logs</b></div>
+        <button id="openDatalogs" class="btn btnSmall toggle" title="Browse, download and delete all log files">View/Manage Log Files</button>
+      </div>
+      <div class="small datalogRecentLabel">Most Recent</div>
+      <div id="datalogRecent" class="datalogList"><div class="small">Loading…</div></div>
+    </div>
+  </aside>
+
+  <!-- MIDDLE: Plot -->
+  <main class="main">
+    <div class="mainHeader">
+      <div>
+        <div><b>Plot</b></div>
+        <div class="small" id="status">No run loaded</div>
+      </div>
+
+      <!-- Tools are on the RIGHT -->
+      <div class="tools">
+        <button id="liveToggle" class="btn toggle liveBtn"><span class="liveDot"></span>Live</button>
+        <div class="toolGroup" role="group" aria-label="Zoom">
+          <span class="toolGroupLabel">Zoom</span>
+          <button id="zoomIn" class="btn" title="Zoom in (time axis)" aria-label="Zoom in">+</button>
+          <button id="zoomOut" class="btn" title="Zoom out (time axis)" aria-label="Zoom out">−</button>
+          <button id="zoomExtents" class="btn" title="Show the whole run">All</button>
+          <button id="selectTool" class="btn" title="Zoom to the selected time range" disabled>Selection</button>
+        </div>
+        <button id="panTool" class="btn toggle">Pan</button>
+        <button id="openTable" class="btn toggle">Table</button>
+        <button id="downloadPng" class="btn downloadBtn" title="Download the current view as a PNG">PNG
+          <svg class="downloadIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 20h14"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="canvasWrap">
+      <canvas id="plot"></canvas>
+      <canvas id="overlay"></canvas>
+      <div id="hoverPoint" class="hoverPoint"></div>
+    </div>
+
+    <div id="stats">
+      <div class="statsHeader">
+        <div><b>Stats</b></div>
+        <button id="toggleReg" class="btn">Add regression</button>
+      </div>
+      <div class="statsBody">
+        <table id="statsTbl">
+          <thead><tr id="statsHead"></tr></thead>
+          <tbody id="statsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- RIGHT: Table drawer (collapsed unless opened) -->
+  <aside id="tableDrawer" class="tableDrawer">
+    <div class="drawerHeader">
+      <div class="drawerHeaderLeft">
+        <button id="closeTable" class="btn">⟩</button>
+        <div>
+          <div><b>Table</b></div>
+          <div class="small">Selected run data</div>
+        </div>
+      </div>
+      <button id="downloadCsv" class="btn downloadBtn" title="Download all rows of this run as a CSV file">CSV
+        <svg class="downloadIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 20h14"/></svg>
+      </button>
+    </div>
+
+    <div class="drawerBody">
+      <table id="tbl">
+        <thead><tr id="tblHead"></tr></thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+    </div>
+  </aside>
+
+</div>
+
+<div id="exportModal" class="modal hidden">
+  <div class="modalBackdrop" id="exportBackdrop"></div>
+  <div class="modalCard exportCard" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="modalHeader">
+      <div>
+        <div id="exportTitle"><b>Download PNG</b></div>
+        <div class="small">Preview of the current view</div>
+      </div>
+      <div class="modalActions">
+        <button id="exportCancel" class="btn">Cancel</button>
+        <button id="exportSave" class="btn btnPrimary">Download</button>
+      </div>
+    </div>
+    <div class="modalBody exportBody">
+      <div class="exportOptions">
+        <label class="exportOption">
+          <span class="small">Legend</span>
+          <select id="exportLegend" class="select">
+            <option value="none">None</option>
+            <option value="top">Top</option>
+            <option value="bottom">Bottom</option>
+            <option value="right">Right</option>
+            <option value="corner">Corner</option>
+          </select>
+        </label>
+        <label class="exportOption">
+          <span class="small">Background</span>
+          <select id="exportTheme" class="select">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+      </div>
+      <div class="exportPreview" id="exportPreview"></div>
+    </div>
+  </div>
+</div>
+
+<div id="manageModal" class="modal hidden">
+  <div class="modalBackdrop" id="closeManager"></div>
+  <div class="modalCard">
+    <div class="modalHeader">
+      <div>
+        <div><b>Manage Graphs</b></div>
+        <div class="small">Rename or delete graph runs and OpModes</div>
+      </div>
+      <div class="modalActions">
+        <button id="refreshFs" class="btn">Refresh</button>
+        <button id="closeManagerBtn" class="btn">Close</button>
+      </div>
+    </div>
+    <div class="modalBody">
+      <div id="fsTree" class="fsTree"></div>
+    </div>
+  </div>
+</div>
+
+<div id="datalogModal" class="modal hidden">
+  <div class="modalBackdrop" id="closeDatalogs"></div>
+  <div class="modalCard">
+    <div class="modalHeader">
+      <div>
+        <div><b>Logs</b></div>
+        <div class="small" id="datalogMeta">Datalogger CSV files, newest first</div>
+      </div>
+      <div class="modalActions">
+        <button id="refreshDatalogs" class="btn">Refresh</button>
+        <button id="closeDatalogsBtn" class="btn">Close</button>
+      </div>
+    </div>
+    <div class="modalBody">
+      <div id="datalogList" class="datalogList"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/logger/app.js"></script>
+</body>
+</html>

@@ -418,7 +418,7 @@ public class PreMatchSystemCheck extends OpMode {
                 break;
             case GATE:
                 if (shooterGate != null && shooterGate.positionsSet()) {
-                    shooterGate.openGate();
+                    shooterGate.open();
                 }
                 break;
             case SCOOPULA:
@@ -445,7 +445,7 @@ public class PreMatchSystemCheck extends OpMode {
                 // Open for the first half, closed for the second, so it ends where TeleOp starts.
                 if (!servoReturned && stepTimer.seconds() >= step.seconds / 2
                         && shooterGate != null && shooterGate.positionsSet()) {
-                    shooterGate.closeGate();
+                    shooterGate.close();
                     servoReturned = true;
                 }
                 break;

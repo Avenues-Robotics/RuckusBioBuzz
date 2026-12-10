@@ -108,7 +108,8 @@ public class Turret {
     }
 
     public boolean aimed() {
-        return follower != null && aimPose == null && !parked && !unwinding && atTarget();
+        return follower != null && aimPose == null && !parked && !unwinding && calibrated()
+                && Math.abs(targetDeg - angleDeg()) <= SystemConstants.Turret.AIM_TOL_DEG;
     }
 
     public boolean unwinding() {

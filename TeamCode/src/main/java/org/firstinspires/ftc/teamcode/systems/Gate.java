@@ -1,23 +1,34 @@
 package org.firstinspires.ftc.teamcode.systems;
 
-import org.firstinspires.ftc.teamcode.SystemConstants;
-
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
-public class Gate {
-    Servo gate;
+import org.firstinspires.ftc.teamcode.SystemConstants;
 
-    public Gate(HardwareMap hardwareMap){
-        gate = hardwareMap.get(Servo.class, "turretGate");
+public class Gate {
+    private final Servo servo;
+    private boolean open;
+
+    public Gate(HardwareMap hardwareMap) {
+        servo = hardwareMap.get(Servo.class, SystemConstants.Names.GATE);
+        close();
     }
-    public void openGate(){
-        gate.setPosition(SystemConstants.Gate.openPos);
+
+    public void open() {
+        servo.setPosition(SystemConstants.Gate.openPos);
+        open = true;
     }
-    public void closeGate(){
-        gate.setPosition(SystemConstants.Gate.closePos);
+
+    public void close() {
+        servo.setPosition(SystemConstants.Gate.closePos);
+        open = false;
     }
-    public boolean positionsSet(){
+
+    public boolean isOpen() {
+        return open;
+    }
+
+    public boolean positionsSet() {
         return SystemConstants.Gate.openPos != SystemConstants.Gate.closePos;
     }
 }

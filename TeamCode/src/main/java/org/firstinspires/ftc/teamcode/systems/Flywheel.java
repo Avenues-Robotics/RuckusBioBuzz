@@ -1,103 +1,77 @@
 package org.firstinspires.ftc.teamcode.systems;
 
-import org.firstinspires.ftc.teamcode.SystemConstants;
-
-
-import com.pedropathing.control.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
-import org.firstinspires.ftc.teamcode.modules.Cache;
-import org.firstinspires.ftc.teamcode.modules.ShootingRegression;
+import org.firstinspires.ftc.teamcode.SystemConstants;
 
 public class Flywheel {
-
-    private final ShootingRegression regression;
-
-    private final DcMotorEx pollenFlywheel;
-    private final VelocityWriter pollenWriter;
-    private double pollenTarget;
-    private double pollenCommand;
-    private double pollenVelocity;
+    private final DcMotorEx motor;
     private final VoltageSensor battery;
+
+    private double target;
+    private double written = Double.NaN;
+    private double velocity;
+
     private double filteredVolts = Double.NaN;
-    private double appliedFScale = 1.0;
-    private long lastCompNs;
-    private double speedOffset;
-    public Flywheel(HardwareMap hardwareMap, Turret aiming) {
-        regression = new ShootingRegression(aiming);
+    private double fScale = 1;
+    private long lastVoltsNanos;
+
+    public Flywheel(HardwareMap hardwareMap) {
+        motor = hardwareMap.get(DcMotorEx.class, SystemConstants.Names.FLYWHEEL);
+        motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
-
-        pollenFlywheel = hardwareMap.get(DcMotorEx.class, "pollenTurret");
-
-        pollenFlywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        pollenFlywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        setVelocityPidf(pollenFlywheel, SystemConstants.Flywheel.POLLEN_PIDF);
-        pollenWriter = new VelocityWriter(pollenFlywheel);
-    }
-    private static void setVelocityPidf(DcMotorEx flywheel, PIDFCoefficients pidf) {
-        setVelocityPidf(flywheel, pidf, 1.0);
+        writePidf();
     }
 
-    private static void setVelocityPidf(DcMotorEx flywheel, PIDFCoefficients pidf, double fScale) {
-        flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
-                new com.qualcomm.robotcore.hardware.PIDFCoefficients(pidf.P, pidf.I, pidf.D, pidf.F * fScale));
+    public void setTarget(double ticksPerSecond) {
+        target = Math.max(0, ticksPerSecond);
     }
-    private void compensateF() {
+
+    public void update() {
+        compensateForBattery();
+        motor.setDirection(SystemConstants.Flywheel.POLLEN_FLYWHEEL_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
+        if (target != written) {
+            motor.setVelocity(target);
+            written = target;
+        }
+        velocity = motor.getVelocity();
+    }
+
+    public double target() {
+        return target;
+    }
+
+    public double velocity() {
+        return velocity;
+    }
+
+    private void compensateForBattery() {
         if (!SystemConstants.Flywheel.F_VOLTAGE_COMP || battery == null) return;
         long now = System.nanoTime();
-        double dtS = lastCompNs == 0 ? 0 : (now - lastCompNs) / 1e9;
-        if (lastCompNs != 0 && dtS * 1000 < SystemConstants.Flywheel.F_COMP_UPDATE_MS) return;
-        lastCompNs = now;
-        double v = battery.getVoltage();
-        if (!(v > 6)) return;   // no reading / brownout: keep the last factor
-        double tau = Math.max(1e-3, SystemConstants.Flywheel.F_COMP_TAU_S);
-        filteredVolts = Double.isNaN(filteredVolts) ? v : filteredVolts + (v - filteredVolts) * Math.min(1, dtS / tau);
+        double dt = (now - lastVoltsNanos) / 1e9;
+        if (lastVoltsNanos != 0 && dt * 1000 < SystemConstants.Flywheel.F_COMP_UPDATE_MS) return;
+        lastVoltsNanos = now;
+
+        double volts = battery.getVoltage();
+        if (volts < 6) return;
+        double smoothing = Math.min(1, dt / Math.max(0.001, SystemConstants.Flywheel.F_COMP_TAU_S));
+        filteredVolts = Double.isNaN(filteredVolts) ? volts : filteredVolts + (volts - filteredVolts) * smoothing;
+
         double scale = Math.max(0.85, Math.min(1.25, SystemConstants.Flywheel.F_NOMINAL_VOLTS / filteredVolts));
-        if (Math.abs(scale - appliedFScale) > 0.005 * appliedFScale) {
-            setVelocityPidf(pollenFlywheel, SystemConstants.Flywheel.POLLEN_PIDF, scale);
-            appliedFScale = scale;
+        if (Math.abs(scale - fScale) > 0.005 * fScale) {
+            fScale = scale;
+            writePidf();
         }
     }
 
-    public void setSpeedOffset(double ticksPerSecond) {
-        speedOffset = ticksPerSecond;
-    }
-
-    public void update(){
-        compensateF();
-        pollenTarget = Math.max(0, regression.shooterspeedpollen() + speedOffset);
-        pollenCommand = pollenTarget;
-        pollenWriter.set(pollenCommand, SystemConstants.Flywheel.POLLEN_FLYWHEEL_REVERSED);
-        pollenVelocity = pollenFlywheel.getVelocity();
-    }
-    public double pollenVelocity() { return pollenVelocity; }
-    public double pollenCommand() { return pollenCommand; }
-    public double fScale() { return appliedFScale; }
-    public boolean atSpeedPollen() { return atSpeedPollen(SystemConstants.Flywheel.AT_SPEED_FRACTION); }
-    public boolean atSpeedPollen(double fraction) { return atSpeed(pollenVelocity, pollenTarget, fraction); }
-
-    private static boolean atSpeed(double velocity, double target, double fraction) {
-        return target > 0 && Math.abs(velocity - target) <= fraction * target;
-    }
-
-    private static final class VelocityWriter {
-        private final DcMotorEx motor;
-        private final Cache cache = new Cache();
-
-        VelocityWriter(DcMotorEx motor) {
-            this.motor = motor;
-        }
-
-        void set(double ticksPerSecond, boolean reversed) {
-            motor.setDirection(reversed ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
-            if (cache.changed(Cache.velocityKey(ticksPerSecond, reversed),
-                    SystemConstants.Cache.VELOCITY_WRITES, SystemConstants.Cache.REFRESH_MS)) {
-                motor.setVelocity(ticksPerSecond);
-            }
-        }
+    private void writePidf() {
+        com.pedropathing.control.PIDFCoefficients pidf = SystemConstants.Flywheel.POLLEN_PIDF;
+        motor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(pidf.P, pidf.I, pidf.D, pidf.F * fScale));
     }
 }

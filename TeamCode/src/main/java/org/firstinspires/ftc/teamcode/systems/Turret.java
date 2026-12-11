@@ -22,6 +22,8 @@ public class Turret {
     private double integral;
     private double power;
     private long lastNanos;
+    private double angleDeg;
+    private double rateDegS;
     private boolean unwinding;
 
     private Pose aimPose;
@@ -176,12 +178,23 @@ public class Turret {
         return SystemConstants.Turret.TICKS_PER_DEG > 0;
     }
 
+    public void readSensors() {
+        if (!calibrated()) {
+            angleDeg = 0;
+            rateDegS = 0;
+            return;
+        }
+
+        angleDeg = motor.getCurrentPosition() / SystemConstants.Turret.TICKS_PER_DEG;
+        rateDegS = motor.getVelocity() / SystemConstants.Turret.TICKS_PER_DEG;
+    }
+
     public double angleDeg() {
-        return calibrated() ? motor.getCurrentPosition() / SystemConstants.Turret.TICKS_PER_DEG : 0;
+        return angleDeg;
     }
 
     public double rateDegS() {
-        return calibrated() ? motor.getVelocity() / SystemConstants.Turret.TICKS_PER_DEG : 0;
+        return rateDegS;
     }
 
     public double ticks() {
@@ -211,6 +224,8 @@ public class Turret {
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         targetDeg = 0;
         integral = 0;
+        angleDeg = 0;
+        rateDegS = 0;
     }
 
     public void resetIntegral() {

@@ -2463,3 +2463,13 @@ Three more phone photos (8-10): the red HIVE pushed by hand, a hand covering thr
   error median 0.02 deg, p90 0.08, max 0.37; distance median 0.2 in, max 1.3. **1 tag** n=65 (IPPE): median
   0.11 deg, p90 0.49, **max 4.87 deg / 11.3 in** - most of the left-right room at 7 ft. `MIN_PERCENT_OF_TAGS`
   stays 50 (2 tags). Photo 10's hand-covered red CELL (1 tag) is therefore dropped, as intended.
+
+## 2026-12-11 - Turret reads its encoder once per loop (tool change that touches Mechanism Tuner v2)
+
+`systems/Turret` now reads the encoder position and velocity in `readSensors()` and every getter returns that
+stored value (shipped: TeleOp's Shooter calls it at the top of each loop, with MANUAL bulk caching cleared at the top
+of TeleOp's loop). Mechanism Tuner v2 calls `readSensors()` at the start of `runTurret()`. Expected effect on tuner
+data: the recorder's and `/state`'s turret angle and rate are now the value read just BEFORE this loop's turret power
+write, not a fresh read after it - a few ms earlier in the same loop (estimated, not measured). Turret step metrics
+taken before this date are comparable to within that shift. `ticks()` is still a live read. No turret step data has
+been collected on the v2 turret yet, so nothing already collected is affected.

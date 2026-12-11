@@ -52,6 +52,7 @@ public class Shooter {
     }
 
     public void update() {
+        turret.readSensors();
         copySettings();
         recordPose();
 

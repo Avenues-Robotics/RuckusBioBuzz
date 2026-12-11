@@ -2,16 +2,20 @@ package org.firstinspires.ftc.teamcode.systems;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
+import com.pedropathing.math.Velocity;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.SystemConstants;
 import org.firstinspires.ftc.teamcode.SystemConstants.Shooter.robotState;
 import org.firstinspires.ftc.teamcode.helpers.Alliance;
+import org.firstinspires.ftc.teamcode.helpers.HivePosition;
+import org.firstinspires.ftc.teamcode.modules.CameraPoseCorrection;
 import org.firstinspires.ftc.teamcode.modules.HoodRegression;
 import org.firstinspires.ftc.teamcode.modules.ShotSequence;
 import org.firstinspires.ftc.teamcode.pipelines.HiveTags;
 
 public class Shooter {
+    private final Follower follower;
     private final Turret turret;
     private final Flywheel flywheel;
     private final Hood hood;
@@ -20,6 +24,7 @@ public class Shooter {
     private final HiveTags hiveTags;
     private final Alliance alliance;
     private final ShotSequence sequence = new ShotSequence();
+    private final CameraPoseCorrection poseCorrection = new CameraPoseCorrection();
 
     private boolean triggerHeld = false;
     private robotState intakeWhenNotShooting = robotState.STOP;
@@ -27,7 +32,16 @@ public class Shooter {
     private double distance = 0;
     private String lastHive = "";
 
+    private double poseOffsetX = 0;
+    private double poseOffsetY = 0;
+    private long lastUsedFrameNanos = 0;
+    private long lastCorrectionNanos = 0;
+    private int poseCorrections = 0;
+    private int rejectedFrames = 0;
+    private double lastCorrectionIn = 0;
+
     public Shooter(HardwareMap hardwareMap, Follower follower, Alliance alliance, HiveTags hiveTags) {
+        this.follower = follower;
         this.turret = new Turret(hardwareMap, follower, alliance);
         this.flywheel = new Flywheel(hardwareMap);
         this.hood = new Hood(hardwareMap);
@@ -38,10 +52,13 @@ public class Shooter {
     }
 
     public void update() {
-        copySettingsIntoSequence();
+        copySettings();
+        recordPose();
 
         HiveTags.Hive hive = lookForHive();
         runSequence(hive);
+        correctPoseFromCamera(hive);
+        saveOffsetIntoOdometryWhenStill();
 
         aimTurret();
         spinUpFlywheel();
@@ -49,19 +66,29 @@ public class Shooter {
         runIntake();
     }
 
-    private void copySettingsIntoSequence() {
-        sequence.useCamera = cameraAvailable() && SystemConstants.Shooter.CAMERA_NUDGE;
+    private void copySettings() {
+        sequence.useCamera = cameraCorrectsPose() && SystemConstants.Shooter.CAMERA_NUDGE;
         sequence.cameraWaitS = SystemConstants.Shooter.CAMERA_WAIT_S;
-        sequence.maxTrimDeg = SystemConstants.Shooter.MAX_CAMERA_TRIM_DEG;
         sequence.minGateOpenS = SystemConstants.Shooter.MIN_GATE_OPEN_S;
+
+        poseCorrection.historySeconds = SystemConstants.CameraPose.HISTORY_S;
+        poseCorrection.maxJumpIn = SystemConstants.CameraPose.MAX_JUMP_IN;
+        poseCorrection.turretForwardIn = SystemConstants.Turret.FORWARD_IN;
+        poseCorrection.turretLeftIn = SystemConstants.Turret.LEFT_IN;
     }
 
-    private boolean cameraAvailable() {
-        return hiveTags != null && hiveTags.portal != null;
+    private boolean cameraCorrectsPose() {
+        boolean cameraAvailable = hiveTags != null && hiveTags.portal != null;
+        return cameraAvailable && SystemConstants.CameraPose.ENABLED;
+    }
+
+    private void recordPose() {
+        Pose pose = pose();
+        poseCorrection.record(System.nanoTime(), pose.x(), pose.y(), pose.heading(), turret.angleDeg());
     }
 
     private HiveTags.Hive lookForHive() {
-        if (!sequence.useCamera || !sequence.looking()) {
+        if (!cameraCorrectsPose()) {
             return null;
         }
 
@@ -74,11 +101,9 @@ public class Shooter {
 
     private void runSequence(HiveTags.Hive hive) {
         boolean hiveSeen = hive != null;
-        double correctionDeg = 0;
         long frameNanos = 0;
 
         if (hiveSeen) {
-            correctionDeg = hive.correctionDeg;
             frameNanos = hive.frameNanos;
         }
 
@@ -88,13 +113,76 @@ public class Shooter {
                 turret.aimed(),
                 readyToShoot(),
                 hiveSeen,
-                correctionDeg,
                 frameNanos
         );
     }
 
+    private void correctPoseFromCamera(HiveTags.Hive hive) {
+        if (hive == null) {
+            return;
+        }
+
+        boolean snap = sequence.snapPoseNow();
+        boolean newFrame = hive.frameNanos != lastUsedFrameNanos;
+        boolean waitedLongEnough = millisSince(lastCorrectionNanos) >= SystemConstants.CameraPose.MIN_INTERVAL_MS;
+
+        if (!snap && !(newFrame && waitedLongEnough)) {
+            return;
+        }
+
+        Pose hivePosition = HivePosition.ofCluster(hive.name);
+        if (hivePosition == null) {
+            return;
+        }
+
+        lastUsedFrameNanos = hive.frameNanos;
+        CameraPoseCorrection.Shift shift = poseCorrection.correction(
+                hive.frameNanos,
+                hivePosition.x(),
+                hivePosition.y(),
+                hive.forwardIn,
+                hive.rightIn
+        );
+
+        if (shift == null) {
+            rejectedFrames++;
+            return;
+        }
+
+        double blend = snap ? 1.0 : SystemConstants.CameraPose.BLEND;
+        movePose(shift.dx * blend, shift.dy * blend);
+    }
+
+    private void movePose(double dx, double dy) {
+        poseOffsetX += dx;
+        poseOffsetY += dy;
+        poseCorrection.shiftHistory(dx, dy);
+
+        lastCorrectionNanos = System.nanoTime();
+        lastCorrectionIn = Math.hypot(dx, dy);
+        poseCorrections++;
+    }
+
+    private void saveOffsetIntoOdometryWhenStill() {
+        boolean hasOffset = poseOffsetX != 0 || poseOffsetY != 0;
+        if (!hasOffset) {
+            return;
+        }
+
+        Velocity velocity = follower.velocity();
+        double speed = Math.hypot(velocity.vx, velocity.vy);
+        if (speed > SystemConstants.CameraPose.STILL_SPEED_IN_S) {
+            return;
+        }
+
+        Pose corrected = pose();
+        follower.setPose(corrected);
+        poseOffsetX = 0;
+        poseOffsetY = 0;
+    }
+
     private void aimTurret() {
-        turret.setCameraTrimDeg(sequence.trimDeg());
+        turret.setPoseOffset(poseOffsetX, poseOffsetY);
         turret.update();
         distance = turret.distance();
     }
@@ -122,6 +210,21 @@ public class Shooter {
         return turret.aimed() && canShootNow();
     }
 
+    private static double millisSince(long nanos) {
+        return (System.nanoTime() - nanos) / 1e6;
+    }
+
+    public Pose pose() {
+        Pose odometry = follower.pose();
+        return new Pose(odometry.x() + poseOffsetX, odometry.y() + poseOffsetY, odometry.heading());
+    }
+
+    public void resetPoseCorrection() {
+        poseOffsetX = 0;
+        poseOffsetY = 0;
+        poseCorrection.clear();
+    }
+
     public boolean canShootNow() {
         return HoodRegression.canShoot(distance, flywheel.velocity());
     }
@@ -146,20 +249,28 @@ public class Shooter {
         return sequence.phase();
     }
 
-    public double cameraTrimDeg() {
-        return sequence.trimDeg();
-    }
-
     public boolean cameraUsed() {
         return sequence.cameraUsed();
     }
 
-    public double lastCameraCorrectionDeg() {
-        return sequence.lastCorrectionDeg();
-    }
-
     public String lastHive() {
         return lastHive;
+    }
+
+    public int poseCorrections() {
+        return poseCorrections;
+    }
+
+    public int rejectedFrames() {
+        return rejectedFrames;
+    }
+
+    public double lastCorrectionIn() {
+        return lastCorrectionIn;
+    }
+
+    public double poseOffsetIn() {
+        return Math.hypot(poseOffsetX, poseOffsetY);
     }
 
     public void setAimOffsets(double goalDx, double goalDy, double speedOffset) {

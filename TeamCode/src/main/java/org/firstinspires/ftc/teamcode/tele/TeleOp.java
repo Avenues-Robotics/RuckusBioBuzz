@@ -128,11 +128,12 @@ public class TeleOp extends OpMode {
     }
 
     private void showPose() {
-        Pose pose = follower.pose();
+        Pose pose = shooter.pose();
         double headingDeg = Math.toDegrees(pose.heading());
 
         telemetry.addData("Alliance", alliance);
         telemetry.addData("Pose", "%.1f, %.1f, %.1f deg", pose.x(), pose.y(), headingDeg);
+        telemetry.addData("Lead", "%.0f ms", SystemConstants.Shooter.LEAD_MS);
     }
 
     private void showShot() {
@@ -141,14 +142,12 @@ public class TeleOp extends OpMode {
     }
 
     private void showCamera() {
-        if (!shooter.cameraUsed()) {
-            telemetry.addData("Camera", "no correction this pull");
-            return;
-        }
-
         telemetry.addData("Camera hive", shooter.lastHive());
-        telemetry.addData("Camera correction", "%.2f deg", shooter.lastCameraCorrectionDeg());
-        telemetry.addData("Turret trim", "%.2f deg", shooter.cameraTrimDeg());
+        telemetry.addData("Camera snap this pull", shooter.cameraUsed());
+        telemetry.addData("Pose corrections", shooter.poseCorrections());
+        telemetry.addData("Rejected frames", shooter.rejectedFrames());
+        telemetry.addData("Last correction", "%.2f in", shooter.lastCorrectionIn());
+        telemetry.addData("Offset not yet in odometry", "%.2f in", shooter.poseOffsetIn());
     }
 
     private void showTurret() {

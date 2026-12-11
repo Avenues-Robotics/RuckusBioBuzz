@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.systems;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
+import com.pedropathing.math.Velocity;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -29,7 +30,8 @@ public class Turret {
     private boolean lockForward;
     private boolean parked;
     private Boolean upperHive;
-    private double cameraTrimDeg;
+    private double poseOffsetX;
+    private double poseOffsetY;
 
 
     public Turret(DcMotorEx motor) {
@@ -56,7 +58,7 @@ public class Turret {
         if (lockForward) {
             return 0;
         }
-        return bearingToGoalDeg() + cameraTrimDeg;
+        return bearingToGoalDeg();
     }
 
     private void aim() {
@@ -90,7 +92,22 @@ public class Turret {
     public Pose goal(Pose robot) {
         upperHive = HivePosition.upper(robot, upperHive);
         Pose hive = HivePosition.target(alliance, upperHive);
-        return new Pose(hive.x() + goalOffsetX, hive.y() + goalOffsetY);
+
+        Velocity velocity = robotVelocity();
+        double leadSeconds = SystemConstants.Shooter.LEAD_MS / 1000.0;
+        double leadX = velocity.vx * leadSeconds;
+        double leadY = velocity.vy * leadSeconds;
+
+        double goalX = hive.x() + goalOffsetX - leadX;
+        double goalY = hive.y() + goalOffsetY - leadY;
+        return new Pose(goalX, goalY);
+    }
+
+    private Velocity robotVelocity() {
+        if (follower == null || aimPose != null) {
+            return Velocity.zero();
+        }
+        return follower.velocity();
     }
 
     public double distance() {
@@ -107,7 +124,12 @@ public class Turret {
     }
 
     private Pose robotPose() {
-        return aimPose != null ? aimPose : follower.pose();
+        if (aimPose != null) {
+            return aimPose;
+        }
+
+        Pose odometry = follower.pose();
+        return new Pose(odometry.x() + poseOffsetX, odometry.y() + poseOffsetY, odometry.heading());
     }
 
     private Pose turretPose() {
@@ -132,13 +154,14 @@ public class Turret {
         aimPose = robotPose;
     }
 
+    public void setPoseOffset(double dx, double dy) {
+        poseOffsetX = dx;
+        poseOffsetY = dy;
+    }
+
     public void setGoalOffset(double dx, double dy) {
         goalOffsetX = dx;
         goalOffsetY = dy;
-    }
-
-    public void setCameraTrimDeg(double deg) {
-        cameraTrimDeg = deg;
     }
 
     public void setLockForward(boolean lock) {

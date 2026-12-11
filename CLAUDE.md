@@ -75,10 +75,17 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 ├── tele/TeleOp.java                      REBUILT 2026-12-10 after 68faed17 ("fresh start") emptied it: SHOOTING ONLY, no drive yet.
 │                                         Follower only tracks the pose (IDLE = drive stopped); start pose = PoseStorage or
 │                                         SystemConstants.TeleOp *_START_*; alliance X blue / B red at init. D1 RIGHT TRIGGER held =
-│                                         modules/ShotSequence: odometry aim -> one HiveTags camera trim (own alliance, ACTIVE CELL)
+│                                         modules/ShotSequence: odometry aim -> one camera pose SNAP (own alliance, ACTIVE CELL)
 │                                         -> gate + both intakes (Intake SHOOT) while Turret.aimed && HoodRegression.canShoot.
-│                                         Host check tools/mechtune/ShotSequenceCheck.java. Fires nothing until Turret.TICKS_PER_DEG
-│                                         and HoodRegression.TABLE are set (both empty in code).
+│                                         Camera pose correction (2026-12-11, modules/CameraPoseCorrection, SystemConstants.CameraPose):
+│                                         every own-alliance ACTIVE CELL sighting corrects x/y (heading stays Pinpoint) against the pose
+│                                         + turret angle AT THE FRAME'S TIME (1 s history), BLEND 0.3, held as a software offset while
+│                                         moving and written into the Pinpoint only when still (a setPose while moving drops the motion
+│                                         between the read and the write). Cluster -> field point: HivePosition.ofCluster, SCORING = UP
+│                                         (ASSUMED: SCORING is the far-from-audience CELL). Shoot on the move: Turret.goal shifts the
+│                                         hive by -velocity * Shooter.LEAD_MS (0 = off, untuned). Host checks tools/mechtune/
+│                                         ShotSequenceCheck.java, CameraPoseCorrectionCheck.java. Fires nothing until
+│                                         Turret.TICKS_PER_DEG and HoodRegression.TABLE are set (both empty in code).
 ├── auto/ REMOVED in 68faed17 (fresh start, 2026-12): the lines below describe the deleted autos; auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
 │   ├── {Red,Blue}CornerPark.java      park-only autos (2026-12-04): corner start -> LOADING ZONE, no mechanisms (modules/CornerParkAuto, G304 legality in its javadoc)
 │   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos

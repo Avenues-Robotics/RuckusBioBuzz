@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.tele;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.SystemConstants;
@@ -11,8 +12,11 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.pipelines.HiveTags;
 import org.firstinspires.ftc.teamcode.systems.Shooter;
 
+import java.util.List;
+
 @com.qualcomm.robotcore.eventloop.opmode.TeleOp(name = "TeleOp", group = "TeleOp")
 public class TeleOp extends OpMode {
+    private List<LynxModule> hubs;
     private Follower follower;
     private HiveTags hiveTags;
     private Shooter shooter;
@@ -21,6 +25,11 @@ public class TeleOp extends OpMode {
 
     @Override
     public void init() {
+        hubs = hardwareMap.getAll(LynxModule.class);
+        for (LynxModule hub : hubs) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        }
+
         follower = Constants.createFollower(hardwareMap);
         poseFromAuto = PoseStorage.take();
 
@@ -44,6 +53,7 @@ public class TeleOp extends OpMode {
 
     @Override
     public void loop() {
+        clearBulkCache();
         follower.update();
         updateCamera();
 
@@ -58,6 +68,12 @@ public class TeleOp extends OpMode {
     public void stop() {
         if (hiveTags != null) {
             hiveTags.close();
+        }
+    }
+
+    private void clearBulkCache() {
+        for (LynxModule hub : hubs) {
+            hub.clearBulkCache();
         }
     }
 
@@ -128,11 +144,12 @@ public class TeleOp extends OpMode {
     }
 
     private void showPose() {
-        Pose pose = follower.pose();
+        Pose pose = shooter.pose();
         double headingDeg = Math.toDegrees(pose.heading());
 
         telemetry.addData("Alliance", alliance);
         telemetry.addData("Pose", "%.1f, %.1f, %.1f deg", pose.x(), pose.y(), headingDeg);
+        telemetry.addData("Lead", "%.0f ms", SystemConstants.Shooter.LEAD_MS);
     }
 
     private void showShot() {
@@ -141,14 +158,12 @@ public class TeleOp extends OpMode {
     }
 
     private void showCamera() {
-        if (!shooter.cameraUsed()) {
-            telemetry.addData("Camera", "no correction this pull");
-            return;
-        }
-
         telemetry.addData("Camera hive", shooter.lastHive());
-        telemetry.addData("Camera correction", "%.2f deg", shooter.lastCameraCorrectionDeg());
-        telemetry.addData("Turret trim", "%.2f deg", shooter.cameraTrimDeg());
+        telemetry.addData("Camera snap this pull", shooter.cameraUsed());
+        telemetry.addData("Pose corrections", shooter.poseCorrections());
+        telemetry.addData("Rejected frames", shooter.rejectedFrames());
+        telemetry.addData("Last correction", "%.2f in", shooter.lastCorrectionIn());
+        telemetry.addData("Offset not yet in odometry", "%.2f in", shooter.poseOffsetIn());
     }
 
     private void showTurret() {

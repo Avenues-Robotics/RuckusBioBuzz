@@ -37,7 +37,18 @@ public final class SystemConstants {
         public static double HOLD_SPEED_FRACTION = 0.20;
         public static boolean CAMERA_NUDGE = true;
         public static double CAMERA_WAIT_S = 0.35;
-        public static double MAX_CAMERA_TRIM_DEG = 8;
+        public static double LEAD_MS = 0;
+    }
+
+    @Config
+    @Configurable
+    public static class CameraPose {
+        public static boolean ENABLED = true;
+        public static double BLEND = 0.3;
+        public static double MIN_INTERVAL_MS = 200;
+        public static double MAX_JUMP_IN = 12;
+        public static double HISTORY_S = 1.0;
+        public static double STILL_SPEED_IN_S = 1.0;
     }
 
     @Config

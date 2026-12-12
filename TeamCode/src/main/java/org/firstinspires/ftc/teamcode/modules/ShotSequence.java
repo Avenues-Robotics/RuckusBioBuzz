@@ -11,14 +11,12 @@ public class ShotSequence {
 
     public boolean useCamera = true;
     public double cameraWaitS = 0.35;
-    public double maxTrimDeg = 8;
     public double minGateOpenS = 0.3;
 
     private Phase phase = Phase.IDLE;
-    private double trimDeg = 0;
     private boolean feeding = false;
     private boolean cameraUsed = false;
-    private double lastCorrectionDeg = Double.NaN;
+    private boolean snapPoseNow = false;
     private long lookStartNanos = 0;
     private long gateOpenedNanos = 0;
 
@@ -28,9 +26,10 @@ public class ShotSequence {
             boolean turretAimed,
             boolean readyToShoot,
             boolean hiveSeen,
-            double hiveCorrectionRightDeg,
             long hiveFrameNanos
     ) {
+        snapPoseNow = false;
+
         if (!triggerHeld) {
             reset();
             return;
@@ -45,7 +44,7 @@ public class ShotSequence {
                 aim(nowNanos, turretAimed);
                 break;
             case LOOK:
-                look(nowNanos, hiveSeen, hiveCorrectionRightDeg, hiveFrameNanos);
+                look(nowNanos, hiveSeen, hiveFrameNanos);
                 break;
             case SETTLE:
                 settle(turretAimed);
@@ -60,14 +59,11 @@ public class ShotSequence {
     private void reset() {
         phase = Phase.IDLE;
         feeding = false;
-        trimDeg = 0;
     }
 
     private void startNewPull() {
         phase = Phase.AIM;
-        trimDeg = 0;
         cameraUsed = false;
-        lastCorrectionDeg = Double.NaN;
     }
 
     private void aim(long nowNanos, boolean turretAimed) {
@@ -83,11 +79,12 @@ public class ShotSequence {
         }
     }
 
-    private void look(long nowNanos, boolean hiveSeen, double correctionRightDeg, long frameNanos) {
+    private void look(long nowNanos, boolean hiveSeen, long frameNanos) {
         boolean frameIsFresh = frameNanos >= lookStartNanos;
 
         if (hiveSeen && frameIsFresh) {
-            applyCameraCorrection(correctionRightDeg);
+            snapPoseNow = true;
+            cameraUsed = true;
             phase = Phase.SETTLE;
             return;
         }
@@ -95,15 +92,6 @@ public class ShotSequence {
         if (secondsBetween(lookStartNanos, nowNanos) >= cameraWaitS) {
             phase = Phase.FIRE;
         }
-    }
-
-    private void applyCameraCorrection(double correctionRightDeg) {
-        double correctionLeftDeg = -correctionRightDeg;
-        double newTrimDeg = trimDeg + correctionLeftDeg;
-
-        trimDeg = clamp(newTrimDeg, -maxTrimDeg, maxTrimDeg);
-        lastCorrectionDeg = correctionRightDeg;
-        cameraUsed = true;
     }
 
     private void settle(boolean turretAimed) {
@@ -134,16 +122,8 @@ public class ShotSequence {
         return (endNanos - startNanos) / 1e9;
     }
 
-    private static double clamp(double value, double min, double max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
     public Phase phase() {
         return phase;
-    }
-
-    public double trimDeg() {
-        return trimDeg;
     }
 
     public boolean feeding() {
@@ -154,8 +134,8 @@ public class ShotSequence {
         return cameraUsed;
     }
 
-    public double lastCorrectionDeg() {
-        return lastCorrectionDeg;
+    public boolean snapPoseNow() {
+        return snapPoseNow;
     }
 
     public boolean looking() {

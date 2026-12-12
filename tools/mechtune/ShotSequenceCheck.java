@@ -14,7 +14,6 @@ public class ShotSequenceCheck {
         releasingResetsEverything();
         noHiveInViewFiresOnOdometry();
         cameraOffFiresAsSoonAsAimed();
-        trimIsClamped();
         gateNeverOpensUntilAimed();
 
         if (failures == 0) {
@@ -41,25 +40,27 @@ public class ShotSequenceCheck {
         expectGate("turret aimed", shot, false);
         long lookStarted = now;
 
-        heldWithHive(shot, 2.0, lookStarted - 5 * MS);
+        heldWithHive(shot, lookStarted - 5 * MS);
         expectPhase("frame from before the look is ignored", shot, Phase.LOOK);
+        expectTrue("no snap from an old frame", !shot.snapPoseNow());
 
-        heldWithHive(shot, 2.0, lookStarted + 3 * MS);
+        heldWithHive(shot, lookStarted + 3 * MS);
         expectPhase("fresh frame", shot, Phase.SETTLE);
         expectGate("fresh frame", shot, false);
-        expectNumber("2 deg right becomes 2 deg left trim", shot.trimDeg(), -2.0);
+        expectTrue("fresh frame asks for a pose snap", shot.snapPoseNow());
 
         held(shot, false, true);
-        expectPhase("turret moving to the trim", shot, Phase.SETTLE);
-        expectGate("turret moving to the trim", shot, false);
+        expectPhase("turret moving to the new pose", shot, Phase.SETTLE);
+        expectGate("turret moving to the new pose", shot, false);
+        expectTrue("snap is asked for one loop only", !shot.snapPoseNow());
 
         held(shot, true, true);
         expectPhase("turret settled", shot, Phase.FIRE);
         expectGate("turret settled", shot, true);
         expectTrue("camera was used", shot.cameraUsed());
 
-        heldWithHive(shot, 1.5, now + LOOP);
-        expectNumber("no second camera look while firing", shot.trimDeg(), -2.0);
+        heldWithHive(shot, now + LOOP);
+        expectTrue("no second snap while firing", !shot.snapPoseNow());
     }
 
     private static void gateStaysOpenAtLeastTheMinimumTime() {
@@ -83,7 +84,6 @@ public class ShotSequenceCheck {
         released(shot);
         expectPhase("released while firing", shot, Phase.IDLE);
         expectGate("released while firing", shot, false);
-        expectNumber("trim back to zero", shot.trimDeg(), 0);
     }
 
     private static void noHiveInViewFiresOnOdometry() {
@@ -104,7 +104,6 @@ public class ShotSequenceCheck {
         expectPhase("past 0.35 s without a hive", shot, Phase.FIRE);
         expectGate("past 0.35 s without a hive", shot, true);
         expectTrue("camera not used", !shot.cameraUsed());
-        expectNumber("no trim", shot.trimDeg(), 0);
     }
 
     private static void cameraOffFiresAsSoonAsAimed() {
@@ -116,19 +115,11 @@ public class ShotSequenceCheck {
         expectGate("camera off, aimed", shot, true);
     }
 
-    private static void trimIsClamped() {
-        ShotSequence shot = new ShotSequence();
-
-        held(shot, true, true);
-        heldWithHive(shot, -20, now + LOOP);
-        expectNumber("20 deg left is clamped to 8", shot.trimDeg(), 8);
-    }
-
     private static void gateNeverOpensUntilAimed() {
         ShotSequence shot = new ShotSequence();
 
         for (int i = 0; i < 100; i++) {
-            step(shot, true, false, true, true, 0, now);
+            step(shot, true, false, true, true, now);
         }
         expectGate("held 1 s, turret never aimed", shot, false);
     }
@@ -141,15 +132,15 @@ public class ShotSequenceCheck {
     }
 
     private static void released(ShotSequence shot) {
-        step(shot, false, true, true, false, 0, 0);
+        step(shot, false, true, true, false, 0);
     }
 
     private static void held(ShotSequence shot, boolean aimed, boolean ready) {
-        step(shot, true, aimed, ready, false, 0, 0);
+        step(shot, true, aimed, ready, false, 0);
     }
 
-    private static void heldWithHive(ShotSequence shot, double correctionRightDeg, long frameNanos) {
-        step(shot, true, true, true, true, correctionRightDeg, frameNanos);
+    private static void heldWithHive(ShotSequence shot, long frameNanos) {
+        step(shot, true, true, true, true, frameNanos);
     }
 
     private static void step(
@@ -158,11 +149,10 @@ public class ShotSequenceCheck {
             boolean aimed,
             boolean ready,
             boolean hiveSeen,
-            double correctionRightDeg,
             long frameNanos
     ) {
         now += LOOP;
-        shot.update(now, triggerHeld, aimed, ready, hiveSeen, correctionRightDeg, frameNanos);
+        shot.update(now, triggerHeld, aimed, ready, hiveSeen, frameNanos);
     }
 
     private static void expectPhase(String what, ShotSequence shot, Phase want) {
@@ -172,10 +162,6 @@ public class ShotSequenceCheck {
     private static void expectGate(String what, ShotSequence shot, boolean wantOpen) {
         String got = shot.feeding() ? "open" : "shut";
         report(what + ": gate", shot.feeding() == wantOpen, got);
-    }
-
-    private static void expectNumber(String what, double got, double want) {
-        report(what, Math.abs(got - want) < 1e-9, String.valueOf(got));
     }
 
     private static void expectTrue(String what, boolean ok) {

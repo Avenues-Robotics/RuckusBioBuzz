@@ -30,6 +30,8 @@ public class HiveTags {
         public int percentOfTags;
         public double correctionDeg;
         public double distanceIn;
+        public double forwardIn;
+        public double rightIn;
         public double heightAboveCameraIn;
         public boolean active;
         public double tiltDeg;
@@ -140,6 +142,8 @@ public class HiveTags {
         hive.percentOfTags = d.percentClusterFound;
         hive.correctionDeg = Math.toDegrees(Math.atan2(right, forward)) + SystemConstants.HiveTags.AIM_TRIM_DEG;
         hive.distanceIn = Math.hypot(right, forward);
+        hive.forwardIn = forward;
+        hive.rightIn = right;
         hive.heightAboveCameraIn = -center[1];
         hive.active = active;
         hive.tiltDeg = tiltDeg;

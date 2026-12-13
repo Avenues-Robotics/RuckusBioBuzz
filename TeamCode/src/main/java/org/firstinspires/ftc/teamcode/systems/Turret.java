@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.systems;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
+import com.pedropathing.math.Velocity;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -18,6 +19,7 @@ public class Turret {
     private Alliance alliance;
 
     private double targetDeg;
+    private double targetRateDegS;
     private double integral;
     private double power;
     private long lastNanos;
@@ -48,13 +50,14 @@ public class Turret {
     }
 
     private void aim() {
+        boolean tracking = !parked && !lockForward;
         double wanted = parked ? SystemConstants.Turret.PARK_DEG : lockForward ? 0 : bearingToGoalDeg();
         double nearest = wanted + 360 * Math.round((targetDeg - wanted) / 360);
         double reachable = nearest;
         if (reachable > SystemConstants.Turret.MAX_DEG) reachable -= 360;
         if (reachable < SystemConstants.Turret.MIN_DEG) reachable += 360;
         if (reachable != nearest) unwinding = true;
-        setTargetDeg(reachable);
+        setTarget(reachable, tracking ? bearingRateDegS() : 0);
         if (unwinding && Math.abs(targetDeg - angleDeg()) <= SystemConstants.Turret.AIM_TOL_DEG) unwinding = false;
     }
 
@@ -67,10 +70,12 @@ public class Turret {
             return;
         }
         double error = targetDeg - angleDeg();
+        double rateError = targetRateDegS - rateDegS();
         integral = clamp(integral + error * dt, SystemConstants.Turret.I_LIMIT);
         double out = SystemConstants.Turret.KP * error
-                + SystemConstants.Turret.KI * integral
-                - SystemConstants.Turret.KD * rateDegS();
+                + SystemConstants.Turret.KPV * rateError
+                + SystemConstants.Turret.KV * targetRateDegS
+                + SystemConstants.Turret.KI * integral;
         if (Math.abs(error) > SystemConstants.Turret.AIM_TOL_DEG) out += SystemConstants.Turret.KS * Math.signum(error);
         setPower(clamp(out, SystemConstants.Turret.MAX_POWER));
     }
@@ -92,6 +97,18 @@ public class Turret {
         Pose goal = goal(robotPose());
         double fieldAngle = Math.atan2(goal.y() - turret.y(), goal.x() - turret.x());
         return Math.toDegrees(AngleUnit.normalizeRadians(fieldAngle - turret.heading()));
+    }
+
+    private double bearingRateDegS() {
+        if (aimPose != null) return 0;
+        Pose turret = turretPose();
+        Pose goal = goal(robotPose());
+        double dx = goal.x() - turret.x();
+        double dy = goal.y() - turret.y();
+        double distanceSquared = Math.max(1, dx * dx + dy * dy);
+        Velocity robot = follower.velocity();
+        double fieldAngleRate = (dy * robot.vx - dx * robot.vy) / distanceSquared;
+        return Math.toDegrees(fieldAngleRate - robot.omega);
     }
 
     private Pose robotPose() {
@@ -153,12 +170,22 @@ public class Turret {
         return targetDeg;
     }
 
+    public double targetRateDegS() {
+        return targetRateDegS;
+    }
+
     public double power() {
         return power;
     }
 
     public void setTargetDeg(double deg) {
+        setTarget(deg, 0);
+    }
+
+    public void setTarget(double deg, double rateDegS) {
         targetDeg = Math.max(SystemConstants.Turret.MIN_DEG, Math.min(SystemConstants.Turret.MAX_DEG, deg));
+        boolean atLimit = targetDeg != deg;
+        targetRateDegS = atLimit ? 0 : rateDegS;
     }
 
     public boolean atTarget() {
@@ -166,11 +193,12 @@ public class Turret {
                 && Math.abs(targetDeg - angleDeg()) <= SystemConstants.Turret.AIM_TOL_DEG
                 && Math.abs(rateDegS()) <= SystemConstants.Turret.SETTLED_RATE_DEG_S;
     }
-f
+
     public void zeroHere() {
         motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         targetDeg = 0;
+        targetRateDegS = 0;
         integral = 0;
     }
 

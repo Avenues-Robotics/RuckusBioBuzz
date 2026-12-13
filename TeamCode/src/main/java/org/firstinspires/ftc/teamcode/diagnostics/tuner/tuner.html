@@ -137,7 +137,8 @@
       <h3 style="margin-top:12px">3. PID</h3>
       <label>KP <input type="number" id="KP" step="0.005"></label>
       <label>KI <input type="number" id="KI" step="0.001"></label>
-      <label>KD <input type="number" id="KD" step="0.0005"></label>
+      <label>KPV <input type="number" id="KPV" step="0.0005"></label>
+      <label>KV <input type="number" id="KV" step="0.0005"></label>
       <label>KS <input type="number" id="KS" step="0.01"></label>
       <label>MAX_POWER <input type="number" id="MAX_POWER" step="0.05"></label>
       <button class="b go" onclick="writeTurretGains()">Write</button>
@@ -148,6 +149,13 @@
       <label>hold s <input type="number" id="tHoldS" value="1.5" step="0.5"></label>
       <button class="b go" onclick="turretStep()">Run step</button>
       <div class="metrics" id="tMetrics"></div>
+      <h3 style="margin-top:12px">Ramp test</h3>
+      <div class="hint">The target sweeps at a steady speed, like the robot turning. Lag = how far the turret trails it.</div>
+      <label>from <input type="number" id="rFrom" value="-60"></label>
+      <label>to <input type="number" id="rTo" value="60"></label>
+      <label>deg/s <input type="number" id="rRate" value="90" step="10"></label>
+      <button class="b go" onclick="turretRamp()">Run ramp</button>
+      <div class="metrics" id="rMetrics"></div>
     </div>
   </div>
 </section>
@@ -248,7 +256,7 @@
   </div>
   <div class="card">
     <h3>Turret PID</h3>
-    <pre id="pTur">Tune the v2 turret position PID. Follow tools/mechtune/TUNER_TASK.md, section "Turret". The Mechanism Tuner v2 OpMode is running. Check TICKS_PER_DEG and the wire limits are set first (Turret page), then use tools/mechtune/tuner.py turretstep for small steps (5 deg) and large steps (60 deg) both directions. Tune KS, then KP, then KD; KI only if a steady error remains. Report rise, overshoot, settle and steady error per trial, and finish with tuner.py export (dry run).</pre>
+    <pre id="pTur">Tune the v2 turret position PID. Follow tools/mechtune/TUNER_TASK.md, section "Turret". The Mechanism Tuner v2 OpMode is running. Check TICKS_PER_DEG and the wire limits are set first (Turret page), then use tools/mechtune/tuner.py turretstep for small steps (5 deg) and large steps (60 deg) both directions. Tune KS, then KP, then KPV, then KV with tuner.py turretramp (lag while the target moves); KI only if a steady error remains. Report rise, overshoot, settle and steady error per trial, and finish with tuner.py export (dry run).</pre>
     <button class="b" onclick="copy('pTur')">Copy</button>
   </div>
 </section>
@@ -303,8 +311,8 @@ function loadPidf() {
   $('fp').value = t['Flywheel.POLLEN_PIDF.P']; $('fi').value = t['Flywheel.POLLEN_PIDF.I'];
   $('fd').value = t['Flywheel.POLLEN_PIDF.D']; $('ff').value = t['Flywheel.POLLEN_PIDF.F'];
 }
-function loadTurretGains() { for (const k of ['KP','KI','KD','KS','MAX_POWER']) $(k).value = S.state.tunables['Turret.' + k]; }
-async function writeTurretGains() { for (const k of ['KP','KI','KD','KS','MAX_POWER']) await cmd({cmd:'set', key:'Turret.' + k, value:v(k)}); }
+function loadTurretGains() { for (const k of ['KP','KPV','KV','KI','KS','MAX_POWER']) $(k).value = S.state.tunables['Turret.' + k]; }
+async function writeTurretGains() { for (const k of ['KP','KPV','KV','KI','KS','MAX_POWER']) await cmd({cmd:'set', key:'Turret.' + k, value:v(k)}); }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function waitFor(test, ms) { const end = Date.now() + ms; while (Date.now() < end) { if (S.state && test(S.state)) return true; await sleep(50); } return false; }
@@ -344,6 +352,29 @@ async function turretStep() {
   await cmd({cmd:'turret', value:to}); await sleep(hold * 1000);
   await cmd({cmd:'rec', value:'off'}); await sleep(300);
   $('tMetrics').textContent = stepMetrics(await recCsv(), 'turretDeg', 'turretTarget', from, to, 1);
+}
+async function turretRamp() {
+  const from = Number(v('rFrom')), to = Number(v('rTo')), rate = Math.abs(Number(v('rRate')));
+  $('rMetrics').textContent = 'moving to ' + from + ' ...';
+  await cmd({cmd:'turret', value:from});
+  await waitFor(s => s.turret.atTarget, 4000);
+  await sleep(300);
+  await cmd({cmd:'rec', value:'on'}); await sleep(200);
+  await cmd({cmd:'turretRamp', value:to, rate:rate});
+  await sleep(Math.abs(to - from) / rate * 1000 + 1000);
+  await cmd({cmd:'rec', value:'off'}); await sleep(300);
+  $('rMetrics').textContent = rampMetrics(await recCsv(), to, rate);
+}
+function rampMetrics(rows, to, rate) {
+  const moving = rows.filter(r => r.turretTargetRate !== 0);
+  if (!moving.length) return 'no ramp found in the recording';
+  const dir = Math.sign(moving[0].turretTargetRate);
+  const steady = moving.filter(r => r.t >= moving[0].t + 0.25);
+  const lags = steady.map(r => dir * (r.turretTarget - r.turretDeg));
+  const lag = lags.reduce((a, x) => a + x, 0) / Math.max(1, lags.length);
+  const after = rows.filter(r => r.t > moving[moving.length - 1].t);
+  const overshoot = after.length ? Math.max(...after.map(r => dir * (r.turretDeg - to))) : NaN;
+  return `lag: ${fmt(lag, 2)} deg (${fmt(lag / rate * 1000, 0)} ms)   worst miss: ${fmt(lags.reduce((a, x) => Math.abs(x) > Math.abs(a) ? x : a, 0), 2)} deg   overshoot at the end: ${fmt(overshoot, 2)} deg   volts: ${fmt(rows[0].volts, 2)}`;
 }
 
 function buildRows() {

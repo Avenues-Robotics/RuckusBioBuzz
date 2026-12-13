@@ -66,6 +66,9 @@ public class MechanismTunerV2 extends OpMode {
     double flyTarget;
     double lastFlyCommand = -1;
     boolean turretHold;
+    boolean ramping;
+    double rampDeg, rampEndDeg, rampRateDegS;
+    long lastRampNs;
     double jogPower;
     long jogUntilMs;
     double intakeLeftPower, intakeRightPower;
@@ -163,7 +166,10 @@ public class MechanismTunerV2 extends OpMode {
     void runTurret(long now) {
         if (turret == null) return;
         if (now < jogUntilMs) turret.setPower(jogPower);
-        else if (turretHold) turret.update();
+        else if (turretHold) {
+            if (ramping) advanceRamp();
+            turret.update();
+        }
         else if (turret.power() != 0) turret.setPower(0);
     }
 
@@ -215,8 +221,9 @@ public class MechanismTunerV2 extends OpMode {
     void record() {
         if (!recording) return;
         double t = (System.nanoTime() - recStartNs) / 1e9;
-        rec.append(String.format(Locale.US, "%.4f,%.1f,%.1f,%.2f,%.2f,%.3f,%.1f,%d,%.2f\n", t, flyTarget, flywheelSpeed(),
-                turret == null ? 0 : turret.targetDeg(), turret == null ? 0 : turret.angleDeg(), turret == null ? 0 : turret.power(),
+        rec.append(String.format(Locale.US, "%.4f,%.1f,%.1f,%.2f,%.2f,%.2f,%.2f,%.3f,%.1f,%d,%.2f\n", t, flyTarget, flywheelSpeed(),
+                turret == null ? 0 : turret.targetDeg(), turret == null ? 0 : turret.angleDeg(),
+                turret == null ? 0 : turret.targetRateDegS(), turret == null ? 0 : turret.rateDegS(), turret == null ? 0 : turret.power(),
                 hood == null ? 0 : hood.angleDeg(), activeShot != null ? 1 : 0, volts));
         recRows++;
         long now = System.currentTimeMillis();
@@ -267,7 +274,8 @@ public class MechanismTunerV2 extends OpMode {
             case "dep": need(depollinator, Names.DEPOLLINATOR).setPosition("down".equals(c.get("value")) ? SystemConstants.Depollinator.DOWN : SystemConstants.Depollinator.UP); break;
             case "intake": intakeLeftPower = clamp1(num(c, "left")); intakeRightPower = clamp1(num(c, "right")); break;
             case "turret": turretTo(num(c, "value")); break;
-            case "turretOff": turretHold = false; break;
+            case "turretRamp": turretRamp(num(c, "value"), num(c, "rate")); break;
+            case "turretOff": turretHold = false; ramping = false; break;
             case "jog": jog(num(c, "value")); break;
             case "turretZero": need(turret, Names.TURRET).zeroHere(); turretHold = false; message = "turret encoder zeroed here"; break;
             case "turns": turns(num(c, "value")); break;
@@ -316,13 +324,44 @@ public class MechanismTunerV2 extends OpMode {
             return;
         }
         if (!turretHold) t.resetIntegral();
+        ramping = false;
         t.setTargetDeg(deg);
         turretHold = true;
+    }
+
+    void turretRamp(double endDeg, double rateDegS) {
+        Turret t = need(turret, Names.TURRET);
+        if (!t.calibrated()) {
+            message = "set the turret scale first (Turret page: zero, turn by hand, enter turns)";
+            return;
+        }
+        if (!turretHold) t.resetIntegral();
+        rampDeg = t.targetDeg();
+        rampEndDeg = endDeg;
+        rampRateDegS = Math.abs(rateDegS);
+        lastRampNs = System.nanoTime();
+        ramping = rampRateDegS > 0;
+        turretHold = true;
+    }
+
+    void advanceRamp() {
+        long ns = System.nanoTime();
+        double step = rampRateDegS * (ns - lastRampNs) / 1e9;
+        lastRampNs = ns;
+        double left = rampEndDeg - rampDeg;
+        if (Math.abs(left) <= step) {
+            ramping = false;
+            turret.setTarget(rampEndDeg, 0);
+            return;
+        }
+        rampDeg += Math.signum(left) * step;
+        turret.setTarget(rampDeg, Math.signum(left) * rampRateDegS);
     }
 
     void jog(double power) {
         need(turret, Names.TURRET);
         turretHold = false;
+        ramping = false;
         jogPower = Math.max(-Tuner.JOG_MAX_POWER, Math.min(Tuner.JOG_MAX_POWER, power));
         jogUntilMs = System.currentTimeMillis() + 300;
     }
@@ -406,7 +445,7 @@ public class MechanismTunerV2 extends OpMode {
 
     void record(String value) {
         if ("on".equals(value)) {
-            rec = new StringBuilder("t,flyTarget,flyVel,turretTarget,turretDeg,turretPower,hoodDeg,shooting,volts\n");
+            rec = new StringBuilder("t,flyTarget,flyVel,turretTarget,turretDeg,turretTargetRate,turretRate,turretPower,hoodDeg,shooting,volts\n");
             recRows = 0;
             recStartNs = System.nanoTime();
             recording = true;
@@ -419,6 +458,7 @@ public class MechanismTunerV2 extends OpMode {
     void stopAll(String why) {
         flyTarget = 0;
         turretHold = false;
+        ramping = false;
         jogUntilMs = 0;
         intakeLeftPower = 0;
         intakeRightPower = 0;
@@ -506,6 +546,8 @@ public class MechanismTunerV2 extends OpMode {
                     .append(",\"deg\":").append(n(turret.angleDeg()))
                     .append(",\"target\":").append(n(turret.targetDeg()))
                     .append(",\"rate\":").append(n(turret.rateDegS()))
+                    .append(",\"targetRate\":").append(n(turret.targetRateDegS()))
+                    .append(",\"ramping\":").append(ramping)
                     .append(",\"power\":").append(n(turret.power()))
                     .append(",\"ticks\":").append(n(turret.ticks()))
                     .append(",\"atTarget\":").append(turret.atTarget());

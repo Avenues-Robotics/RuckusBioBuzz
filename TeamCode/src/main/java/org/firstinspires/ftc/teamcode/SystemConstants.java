@@ -51,7 +51,8 @@ public final class SystemConstants {
         public static double LEFT_IN = 0;
         public static double KP = 0.02;
         public static double KI = 0;
-        public static double KD = 0.001;
+        public static double KPV = 0.001;
+        public static double KV = 0;
         public static double KS = 0.04;
         public static double I_LIMIT = 10;
         public static double MAX_POWER = 0.6;

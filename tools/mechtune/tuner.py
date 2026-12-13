@@ -7,6 +7,7 @@
   python tools/mechtune/tuner.py set Turret.KP 0.03
   python tools/mechtune/tuner.py flystep --from 1200 --to 1800 [--hold 2.5]
   python tools/mechtune/tuner.py turretstep --from 0 --to 30 [--hold 1.5]
+  python tools/mechtune/tuner.py turretramp --from -60 --to 60 --rate 90
   python tools/mechtune/tuner.py shots
   python tools/mechtune/tuner.py export [--write]
 """
@@ -122,6 +123,46 @@ def flystep(args):
         cmd(cmd="fly", value=0)
 
 
+def turret_gains():
+    t = state()["tunables"]
+    return {k: float(t["Turret." + k]) for k in ("KP", "KPV", "KV", "KI", "KS", "MAX_POWER")}
+
+
+def ramp_metrics(rows, end, rate):
+    moving = [r for r in rows if r["turretTargetRate"] != 0]
+    if not moving:
+        return {"error": "no ramp in the recording"}
+    direction = 1 if moving[0]["turretTargetRate"] > 0 else -1
+    steady = [r for r in moving if r["t"] >= moving[0]["t"] + 0.25]
+    lags = [direction * (r["turretTarget"] - r["turretDeg"]) for r in steady]
+    rate_errors = [direction * (r["turretTargetRate"] - r["turretRate"]) for r in steady]
+    after = [r for r in rows if r["t"] > moving[-1]["t"]]
+    lag = sum(lags) / max(1, len(lags))
+    return {
+        "rate": rate,
+        "lag_deg": round(lag, 2),
+        "lag_ms": round(1000 * lag / rate),
+        "worst_miss_deg": round(max(lags, key=abs), 2) if lags else None,
+        "rate_error": round(sum(rate_errors) / max(1, len(rate_errors)), 1),
+        "end_overshoot_deg": round(max(direction * (r["turretDeg"] - end) for r in after), 2) if after else None,
+        "volts": round(rows[0]["volts"], 2),
+    }
+
+
+def turretramp(args):
+    cmd(cmd="turret", value=args.start)
+    if not wait_for(lambda s: s["turret"].get("atTarget"), 4):
+        print("turret never settled at", args.start)
+    keep_alive_sleep(0.3)
+    cmd(cmd="rec", value="on")
+    keep_alive_sleep(0.2)
+    cmd(cmd="turretRamp", value=args.end, rate=args.rate)
+    keep_alive_sleep(abs(args.end - args.start) / args.rate + args.hold)
+    cmd(cmd="rec", value="off")
+    keep_alive_sleep(0.3)
+    log_trial("turretramp", turret_gains(), args, ramp_metrics(recording(), args.end, args.rate))
+
+
 def turretstep(args):
     cmd(cmd="turret", value=args.start)
     if not wait_for(lambda s: s["turret"].get("atTarget"), 4):
@@ -133,9 +174,7 @@ def turretstep(args):
     keep_alive_sleep(args.hold)
     cmd(cmd="rec", value="off")
     keep_alive_sleep(0.3)
-    t = state()["tunables"]
-    gains = {k: float(t["Turret." + k]) for k in ("KP", "KI", "KD", "KS", "MAX_POWER")}
-    log_trial("turretstep", gains, args, step_metrics(recording(), "turretDeg", "turretTarget", args.start, args.end, 1.0))
+    log_trial("turretstep", turret_gains(), args, step_metrics(recording(), "turretDeg", "turretTarget", args.start, args.end, 1.0))
 
 
 def shots(_):
@@ -225,6 +264,11 @@ def main():
         p.add_argument("--to", dest="end", type=float, required=True)
         p.add_argument("--hold", type=float, default=hold)
         p.add_argument("--off", action="store_true")
+    ramp = sub.add_parser("turretramp")
+    ramp.add_argument("--from", dest="start", type=float, required=True)
+    ramp.add_argument("--to", dest="end", type=float, required=True)
+    ramp.add_argument("--rate", type=float, required=True)
+    ramp.add_argument("--hold", type=float, default=1.0)
     sub.add_parser("shots")
     ex = sub.add_parser("export")
     ex.add_argument("--write", action="store_true")
@@ -249,6 +293,8 @@ def main():
             flystep(args)
         elif args.what == "turretstep":
             turretstep(args)
+        elif args.what == "turretramp":
+            turretramp(args)
         elif args.what == "shots":
             shots(args)
         elif args.what == "export":

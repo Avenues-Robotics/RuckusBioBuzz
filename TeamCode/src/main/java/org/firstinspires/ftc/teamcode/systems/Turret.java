@@ -23,6 +23,8 @@ public class Turret {
     private double integral;
     private double power;
     private long lastNanos;
+    private double angleDeg;
+    private double rateDegS;
     private boolean unwinding;
 
     private Pose aimPose;
@@ -31,6 +33,9 @@ public class Turret {
     private boolean lockForward;
     private boolean parked;
     private Boolean upperHive;
+    private double poseOffsetX;
+    private double poseOffsetY;
+
 
     public Turret(DcMotorEx motor) {
         this.motor = motor;
@@ -49,9 +54,19 @@ public class Turret {
         hold();
     }
 
+    private double wantedAngleDeg() {
+        if (parked) {
+            return SystemConstants.Turret.PARK_DEG;
+        }
+        if (lockForward) {
+            return 0;
+        }
+        return bearingToGoalDeg();
+    }
+
     private void aim() {
         boolean tracking = !parked && !lockForward;
-        double wanted = parked ? SystemConstants.Turret.PARK_DEG : lockForward ? 0 : bearingToGoalDeg();
+        double wanted = wantedAngleDeg();
         double nearest = wanted + 360 * Math.round((targetDeg - wanted) / 360);
         double reachable = nearest;
         if (reachable > SystemConstants.Turret.MAX_DEG) reachable -= 360;
@@ -83,7 +98,22 @@ public class Turret {
     public Pose goal(Pose robot) {
         upperHive = HivePosition.upper(robot, upperHive);
         Pose hive = HivePosition.target(alliance, upperHive);
-        return new Pose(hive.x() + goalOffsetX, hive.y() + goalOffsetY);
+
+        Velocity velocity = robotVelocity();
+        double leadSeconds = SystemConstants.Shooter.LEAD_MS / 1000.0;
+        double leadX = velocity.vx * leadSeconds;
+        double leadY = velocity.vy * leadSeconds;
+
+        double goalX = hive.x() + goalOffsetX - leadX;
+        double goalY = hive.y() + goalOffsetY - leadY;
+        return new Pose(goalX, goalY);
+    }
+
+    private Velocity robotVelocity() {
+        if (follower == null || aimPose != null) {
+            return Velocity.zero();
+        }
+        return follower.velocity();
     }
 
     public double distance() {
@@ -112,7 +142,12 @@ public class Turret {
     }
 
     private Pose robotPose() {
-        return aimPose != null ? aimPose : follower.pose();
+        if (aimPose != null) {
+            return aimPose;
+        }
+
+        Pose odometry = follower.pose();
+        return new Pose(odometry.x() + poseOffsetX, odometry.y() + poseOffsetY, odometry.heading());
     }
 
     private Pose turretPose() {
@@ -137,6 +172,11 @@ public class Turret {
         aimPose = robotPose;
     }
 
+    public void setPoseOffset(double dx, double dy) {
+        poseOffsetX = dx;
+        poseOffsetY = dy;
+    }
+
     public void setGoalOffset(double dx, double dy) {
         goalOffsetX = dx;
         goalOffsetY = dy;
@@ -154,12 +194,23 @@ public class Turret {
         return SystemConstants.Turret.TICKS_PER_DEG > 0;
     }
 
+    public void readSensors() {
+        if (!calibrated()) {
+            angleDeg = 0;
+            rateDegS = 0;
+            return;
+        }
+
+        angleDeg = motor.getCurrentPosition() / SystemConstants.Turret.TICKS_PER_DEG;
+        rateDegS = motor.getVelocity() / SystemConstants.Turret.TICKS_PER_DEG;
+    }
+
     public double angleDeg() {
-        return calibrated() ? motor.getCurrentPosition() / SystemConstants.Turret.TICKS_PER_DEG : 0;
+        return angleDeg;
     }
 
     public double rateDegS() {
-        return calibrated() ? motor.getVelocity() / SystemConstants.Turret.TICKS_PER_DEG : 0;
+        return rateDegS;
     }
 
     public double ticks() {
@@ -200,6 +251,8 @@ public class Turret {
         targetDeg = 0;
         targetRateDegS = 0;
         integral = 0;
+        angleDeg = 0;
+        rateDegS = 0;
     }
 
     public void resetIntegral() {

@@ -23,10 +23,10 @@ public class PIDF {
     private double lastPos;
     private double lastDer;
     private int runCount = 0;
-    private final double Kp;
-    private final double Ki;
-    private final double Kd;
-    private final double Kf;
+    private double Kp;
+    private double Ki;
+    private double Kd;
+    private double Kf;
     private double target = 0;
     private double integralSum = 0;
     private double derivative = 0;
@@ -83,6 +83,14 @@ public class PIDF {
         power = Math.min(Math.max(P + I + D + F, -1), 1);
 
         return power;
+    }
+    public void newGains(double KP, double KI, double KD, double KF, double clampI) {
+        this.Kp = KP;
+        this.Ki = KI;
+        this.Kd = KD;
+        this.Kf = KF;
+        this.clamp = clampI; //Changes per application.){
+
     }
 
     public void setTarget(int newTarget) {

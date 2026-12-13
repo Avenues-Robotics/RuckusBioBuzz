@@ -165,6 +165,7 @@ public class MechanismTunerV2 extends OpMode {
 
     void runTurret(long now) {
         if (turret == null) return;
+        turret.readSensors();
         if (now < jogUntilMs) turret.setPower(jogPower);
         else if (turretHold) {
             if (ramping) advanceRamp();

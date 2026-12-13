@@ -10,7 +10,14 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class TeleOp {
-
+        public static double RED_START_X = 7.5;
+        public static double RED_START_Y = 132.5;
+        public static double RED_START_HEADING_DEG = 270;
+        public static double BLUE_START_X = 134;
+        public static double BLUE_START_Y = 9;
+        public static double BLUE_START_HEADING_DEG = 90;
+        public static double SHOOT_TRIGGER = 0.5;
+        public static boolean HIVE_CAMERA = true;
     }
 
     @Config
@@ -22,8 +29,26 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class Shooter {
+        public enum robotState {
+            INTAKE, STOP, REJECT, SHOOT
+        }
+
         public static double MIN_GATE_OPEN_S = 0.3;
         public static double HOLD_SPEED_FRACTION = 0.20;
+        public static boolean CAMERA_NUDGE = true;
+        public static double CAMERA_WAIT_S = 0.35;
+        public static double LEAD_MS = 0;
+    }
+
+    @Config
+    @Configurable
+    public static class CameraPose {
+        public static boolean ENABLED = true;
+        public static double BLEND = 0.3;
+        public static double MIN_INTERVAL_MS = 200;
+        public static double MAX_JUMP_IN = 12;
+        public static double HISTORY_S = 1.0;
+        public static double STILL_SPEED_IN_S = 1.0;
     }
 
     @Config
@@ -191,7 +216,16 @@ public final class SystemConstants {
         public static int MIN_PERCENT_OF_TAGS = 50;
         public static double MAX_CORRECTION_DEG = 8;
         public static double AIM_TRIM_DEG = 0;
-        public static double TAG_ROW_BELOW_CENTER_IN = 7.1874;
+        // Aim point = the center of the CELL opening (equal room left and right from any angle), measured from
+        // the center of the 4-tag row along the CELL's own axes. ABOVE 4.45 = rim height at the black cap on the
+        // center post (4 phone photos 2026-12-10, 4.32-4.56 in). BEHIND 7 = half the opening's front-to-back
+        // length, PROVISIONAL: manual summary ~14 in, photos 14-18 in. Tape it: cap to back of rim, / 2.
+        public static double AIM_ABOVE_TAG_ROW_IN = 4.45;
+        public static double AIM_BEHIND_TAGS_IN = 7;
+        // A CELL counts as ACTIVE only when its opening points at least this far above the camera's horizontal
+        // (a CELL caught mid-TIP is neither). Photos 2026-12-10: up CELLs +23.6..+65.9, tipped -21.4..-64.3 deg
+        // (n=35, phone camera pitched and rolled; the +23.6 / -21.4 pair was a HIVE being pushed by hand).
+        public static double ACTIVE_MIN_TILT_DEG = 10;
     }
 
     @Config

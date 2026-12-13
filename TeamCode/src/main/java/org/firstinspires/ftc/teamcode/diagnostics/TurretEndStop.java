@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.diagnostics;
 
-import org.firstinspires.ftc.teamcode.SystemConstants;
-
 /**
  * DIAGNOSTIC ONLY. Keeps raw servo test OpModes off the turret servos' travel ends.
  *
@@ -22,27 +20,15 @@ public final class TurretEndStop {
     }
 
     public static boolean isTurret(String servoName) {
-        return "pollenTurretServo".equals(servoName) || "nectarTurretServo".equals(servoName);
+        return false;
     }
 
-    /** {@code p} for any other servo; for a turret servo, clamped to its shipped limits. */
     public static double clamp(String servoName, double p) {
-        if ("pollenTurretServo".equals(servoName)) {
-            return within(p, SystemConstants.Turret.POLLEN_TURRET_MIN, SystemConstants.Turret.POLLEN_TURRET_MAX);
-        }
-        if ("nectarTurretServo".equals(servoName)) {
-            return within(p, SystemConstants.Turret.NECTAR_TURRET_MIN, SystemConstants.Turret.NECTAR_TURRET_MAX);
-        }
         return p;
     }
 
     /** For limit finding: anywhere on the servo's travel except the last {@link #END} at each end. */
     public static double free(double p) {
         return Math.max(END, Math.min(1 - END, p));
-    }
-
-    private static double within(double p, double a, double b) {
-        double lo = Math.max(END, Math.min(a, b)), hi = Math.min(1 - END, Math.max(a, b));
-        return Math.max(lo, Math.min(hi, p));
     }
 }

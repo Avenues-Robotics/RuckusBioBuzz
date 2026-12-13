@@ -635,8 +635,8 @@ public class SwerveBringUp extends OpMode {
     /** /state's keep-out list, built once when the fence is armed - not on every publish. */
     private String keepOutsJson = "[]";
     /** Robot footprint the field fence protects, inches. Defaults to the FTC 18 in maximum. */
-    private double fenceRobotL = SystemConstants.Zone.ROBOT_LENGTH;
-    private double fenceRobotW = SystemConstants.Zone.ROBOT_WIDTH;
+    private double fenceRobotL = 18;
+    private double fenceRobotW = 15;
 
     private static final String FIELD_RESOURCE =
             "/org/firstinspires/ftc/teamcode/diagnostics/field/biobuzz_field.json";

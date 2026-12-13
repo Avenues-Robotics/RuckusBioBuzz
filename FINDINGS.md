@@ -2423,3 +2423,53 @@ through FTC Dashboard by tools/mechtune/feed_ab.py (randomised interleaved).
   so the ball's entry speed is part of the launch (contact time, launch angle) and the regression samples were shot
   at feed 1.0. Effect of feed speed on where a single ball lands: NOT measured. Keeping 0.6 would need the
   regression re-recorded at 0.6. The knob stays (Dashboard-live).
+
+## 2026-12-10 - HiveTags on phone photos: aim at the CELL opening centre, only the up-facing (ACTIVE) CELL (diagnostic pipeline)
+
+Host replay, NOT the robot camera: 6 phone photos of the practice HIVE (both AUDIENCE CELLs up, both far CELLs
+tipped), OpenCV `DICT_APRILTAG_36h11` detection, cluster solve copied from SDK 12.0.0 `doClusterSolve` +
+`getBioBuzzCluster` geometry, `HiveTags.solve` math. Lens intrinsics GUESSED (fx 1450 / 720 px, no EXIF); angles
+and distances are approximate. Scripts: session scratchpad (`hivetags_photos.py`, `capmeasure.py`, `replay2.py`).
+
+- **Strip order vs the SDK layout.** In OpenCV's tag orientation every strip reads with its first ID on the
+  right. With the SDK order as written the fit misses by 15-55 px RMS (about a tag width); mirrored it fits to
+  0.3-1.5 px (n=23 CELL solves). OpenCV's tag-36h11 bit pattern is the published apriltag2 code rotated 180 deg
+  (IDs 0-2, assuming the official image reads MSB-first from the top-left), so the SDK most likely sees each tag
+  180 deg from OpenCV, and then the SDK layout fits the hive as is. **Unconfirmed on the robot:** Hive Tag Test
+  must show the up-facing CELL as ACTIVE with a steady distance. If it does not, the SDK library needs a custom
+  cluster.
+- **Aim point.** The SDK cluster origin (7.19 in up the strip, 5.62 in behind it) projects above the top rim.
+  Black cap on the centre post = 4.32 / 4.40 / 4.50 / 4.56 in above the tag-row centre (4 views, moves <= 0.05 in
+  for fx 1200-1700), sideways -0.99..+0.83 in. The aim is now the centre of the opening: 4.45 in up, 7 in behind
+  (BEHIND PROVISIONAL: half of ~14 in; manual summary says ~20 x 14 x 12 in, photos 14-18 in; tape it). Reason:
+  the opening centre gives equal room left and right from every angle; the front rim (cap) does only straight on.
+  Estimate, 20 x 14 in rectangle, 2.8 in POLLEN: +/-8.6 in each side straight on, +/-10.1 at 30 deg,
+  +/-8.5 at 45 deg; aiming at the cap instead leaves 3.5 in on the near side at 45 deg.
+- **ACTIVE CELL.** The whole CELL turns with the HIVE (on the tipped CELLs the cap position lands on the post end),
+  so the opening side is fixed in the SDK frame (+y). `Hive.active` = +y points up in the camera frame; `find()`
+  skips tipped CELLs. 24/24 correct on the photos (12 up, 12 tipped), unchanged with the image turned 180 deg and
+  `CAMERA_UPSIDE_DOWN` on.
+- **Open, shipped:** `systems/Turret` picks the UP/DOWN end by the robot's half of the field
+  (`HivePosition.upper`), not by which CELL is up. After a TIP it aims at the tipped CELL.
+
+### 2026-12-10 (later) - harder photos: HIVE pushed mid-TIP, hand over the tags; 1-tag vs 2-tag aim
+
+Three more phone photos (8-10): the red HIVE pushed by hand, a hand covering three red tags. Same host replay.
+- Active call 35/35 correct over all 9 photos (up 18, tipped 17 incl. partial views). Opening tilt above the
+  camera's horizontal: up CELLs +23.6..+65.9 deg, tipped -21.4..-64.3 (phone pitched and rolled); the closest
+  pair (+23.6 / -21.4) is the HIVE being pushed. New `ACTIVE_MIN_TILT_DEG` 10: a CELL near level (mid-TIP)
+  is neither, so `find()` returns nothing rather than a CELL that is moving.
+- Occlusion, every CELL with >= 3 tags re-solved from subsets vs all tags seen: **2 tags** n=69, correction
+  error median 0.02 deg, p90 0.08, max 0.37; distance median 0.2 in, max 1.3. **1 tag** n=65 (IPPE): median
+  0.11 deg, p90 0.49, **max 4.87 deg / 11.3 in** - most of the left-right room at 7 ft. `MIN_PERCENT_OF_TAGS`
+  stays 50 (2 tags). Photo 10's hand-covered red CELL (1 tag) is therefore dropped, as intended.
+
+## 2026-12-11 - Turret reads its encoder once per loop (tool change that touches Mechanism Tuner v2)
+
+`systems/Turret` now reads the encoder position and velocity in `readSensors()` and every getter returns that
+stored value (shipped: TeleOp's Shooter calls it at the top of each loop, with MANUAL bulk caching cleared at the top
+of TeleOp's loop). Mechanism Tuner v2 calls `readSensors()` at the start of `runTurret()`. Expected effect on tuner
+data: the recorder's and `/state`'s turret angle and rate are now the value read just BEFORE this loop's turret power
+write, not a fresh read after it - a few ms earlier in the same loop (estimated, not measured). Turret step metrics
+taken before this date are comparable to within that shift. `ticks()` is still a live read. No turret step data has
+been collected on the v2 turret yet, so nothing already collected is affected.

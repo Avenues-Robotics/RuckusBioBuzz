@@ -22,6 +22,18 @@ public class HivePosition {
                 : new Pose(SystemConstants.HivePosition.BLUE_DOWN_X, SystemConstants.HivePosition.BLUE_DOWN_Y);
     }
 
+    public static Pose ofCluster(String clusterName) {
+        boolean scoringSide = clusterName.endsWith("SCORING");
+
+        if (clusterName.startsWith("RED")) {
+            return target(Alliance.RED, scoringSide);
+        }
+        if (clusterName.startsWith("BLUE")) {
+            return target(Alliance.BLUE, scoringSide);
+        }
+        return null;
+    }
+
     public static boolean upper(Pose robot, Boolean previous) {
         double y = robot.y(), half = SystemConstants.HivePosition.HALF_Y;
         double band = Math.max(0, SystemConstants.HivePosition.HALF_Y_HYSTERESIS_IN);

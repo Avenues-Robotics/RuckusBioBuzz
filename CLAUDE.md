@@ -72,15 +72,21 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   ├── HeadingHold.java                UNUSED - no OpMode references it (2.x setTeleOpDrive era)
 │   ├── PositionalPod.java               shelved positional pod; only diagnostics/swerve uses it
 │   (Tuning.java + procedures/ = Pedro 3 AutoTune, REMOVED 2026-11-01 with Sloth; in history at cf5dcee9^, no branch)
-├── tele/TeleOp.java                      COMPETITION drive OpMode: follower.manual() from the sticks, robot-centric,
-│                                         TRANSLATION_PRIORITY 0.75 (vendored Swerve; manual only, unmeasured on the robot)
-│                                         telemetry throttled (TELEMETRY_INTERVAL_MS) and shows loop Hz = 1/mean(dt), dt mean/p90;
-│                                         flywheel velocity + turret servo writes deduped, color read throttled - all through
-│                                         modules/Cache, switches in SystemConstants.Cache. Controls (2026-12-02; class javadoc removed 2026-12-02, see init_loop telemetry):
-│                                         D1 LT intake / LB reverse / RT shoot (gate opens once the flywheel is at the regression target, 2026-12-03) / RB scoopula / Y (SCUF right paddle) or SHARE relocalize (also clears D2's aim + speed offsets, 2026-12-04),
-│                                         D1 or D2 alliance at init (X blue, B red), D2 wall snap REMOVED 2026-12-05, relocalize corner red (7.5, 132.5, 270) / blue (134, 9, 90) 2026-12-05, aim offsets + SHOOTER LOCK (turret forward,
-│                                         heading auto-aims); odometry clamped to inside the field (SystemConstants.TeleOp.WALL_CLAMP, 15 x 18 in footprint, 1 in tolerance); no auto pose (PoseStorage empty) = start at the alliance auto START_STEP (or the relocalize corner, SystemConstants.TeleOp.NO_AUTO_START_CORNER), 2026-12-04; auto-shoot REMOVED (in-zone 2026-12-03, the autos' Shoot-event autoFire 2026-12-05): the gate opens only on D1 RT; FIELD_CENTRIC: the SystemConstants comment says ON since 2026-12-03 but the code is `false` (8e9f95d) - Dashboard-live, check before a match
-├── auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
+├── tele/TeleOp.java                      REBUILT 2026-12-10 after 68faed17 ("fresh start") emptied it: SHOOTING ONLY, no drive yet.
+│                                         Follower only tracks the pose (IDLE = drive stopped); start pose = PoseStorage or
+│                                         SystemConstants.TeleOp *_START_*; alliance X blue / B red at init. D1 RIGHT TRIGGER held =
+│                                         modules/ShotSequence: odometry aim -> one camera pose SNAP (own alliance, ACTIVE CELL)
+│                                         -> gate + both intakes (Intake SHOOT) while Turret.aimed && HoodRegression.canShoot.
+│                                         Camera pose correction (2026-12-11, modules/CameraPoseCorrection, SystemConstants.CameraPose):
+│                                         every own-alliance ACTIVE CELL sighting corrects x/y (heading stays Pinpoint) against the pose
+│                                         + turret angle AT THE FRAME'S TIME (1 s history), BLEND 0.3, held as a software offset while
+│                                         moving and written into the Pinpoint only when still (a setPose while moving drops the motion
+│                                         between the read and the write). Cluster -> field point: HivePosition.ofCluster, SCORING = UP
+│                                         (ASSUMED: SCORING is the far-from-audience CELL). Shoot on the move: Turret.goal shifts the
+│                                         hive by -velocity * Shooter.LEAD_MS (0 = off, untuned). Host checks tools/mechtune/
+│                                         ShotSequenceCheck.java, CameraPoseCorrectionCheck.java. Fires nothing until
+│                                         Turret.TICKS_PER_DEG and HoodRegression.TABLE are set (both empty in code).
+├── auto/ REMOVED in 68faed17 (fresh start, 2026-12): the lines below describe the deleted autos; auto/{RedSoloAuto,BlueSoloAuto}.java   competition autos, Constants.createFollower + modules/AutoMechanisms
 │   ├── {Red,Blue}CornerPark.java      park-only autos (2026-12-04): corner start -> LOADING ZONE, no mechanisms (modules/CornerParkAuto, G304 legality in its javadoc)
 │   ├── modules/{AutoMechanisms,PathStep}.java   AutoMechanisms builds systems/Shooter, Intake, Scoopula for autos
 │   ├── modules/FlowerWiggle.java        back-and-forth at each FLOWER, scoopula down (hand-wired steps 4 + 12 in both autos, 2026-12-02)
@@ -95,12 +101,11 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 ├── field/biobuzz_field.json             BIOBUZZ obstacles - ONE source: the visualizer imports it, the bring-up field fence loads it
 ├── fieldview/                           http://192.168.43.1:8080/field - live field, robot, predicted pose (TeleOp publishes at 20 Hz);
 │                                        Camera tab = CameraFeed JPEG of the webcam after PollenDetectionPipeline (/field/camera.jpg)
-├── diagnostics/                         PreMatchSystemCheck (drive response, then every mechanism), motorbreakin
-├── diagnostics/tests/                   blobDetectionTest, colorTunerTest, rangeTest, spinUpTest
-├── diagnostics/autosim/                 DIAGNOSTIC ONLY - Auto Dry Run RED/BLUE: the real auto on blocks, SimLocalizer pose (follower's
-│                                        own powers through the swerve mixer's limits), /field + logcat AutoDryRun. Path timing is sim-only
+├── diagnostics/                         PreMatchSystemCheck (drive response, then flywheel / intakes / gate - mechanism half ported to the v2 robot 2026-12-10, turret not moved), motorbreakin
+├── diagnostics/tests/                   blobDetectionTest, colorTunerTest, spinUpTest
+├── diagnostics/autosim/                 REMOVED 2026-12-10 (Auto Dry Run wrapped the autos 68faed17 deleted; in history at 1e76f754). Constants.dryRun* hooks left, unused
 ├── diagnostics/tuner/                   DIAGNOSTIC ONLY - "Mechanism Tuner v2" OpMode + http://192.168.43.1:8080/tuner (2026-12-09, v2 robot): flywheel PIDF + step test, hood calibration (Mark 60/90), turret zero / scale (turns) / wire limits / PID + step test + ramp test (lag while the target moves, KPV/KV), shot table builder (shots logged in FIRST/tuner_shots.csv -> HoodRegression.TABLE live), gate / depollinator / intake / hive camera; hardware names in SystemConstants.Names; host tools/mechtune/tuner.py, Claude task tools/mechtune/TUNER_TASK.md
-├── diagnostics/tuning/                  DIAGNOSTIC ONLY — "Mechanism Tuner" OpMode + /tune dashboard (+ /tune/qual one-day qual page:
+├── diagnostics/tuning/                  DIAGNOSTIC ONLY — the v1 "Mechanism Tuner" OpMode (quals robot) was REMOVED 2026-12-10 (in history at 1e76f754); TuningWebApp / TuningHub / notify banners remain. What it was: /tune dashboard (+ /tune/qual one-day qual page:
 │                                         relocalize + Park turret (Turret.RESET_POSE, as TeleOp relocalize), hive end nudged X (in front) / Y (beside) then copied to all four (hiveNudge, hiveFromOne; ray solve still on the backend), Mirror RED <-> BLUE, regression follow; hive/regression apply LIVE, not restored on STOP): flywheel PIDF
 │                                         (step / kick / shot recovery / ff sweep, step-trial overlay), shooter gate
 │                                         sequence + idle fraction, turrets (+offsets), gate, scoopula (CR: nudge, time each move with Arrived, test, holds), intake color + brake, intake motor direction, intake break-in;
@@ -115,11 +120,9 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 │   │                                    the fence; host: tools/swervetune/foresightbox.py; host check ForesightBoxTunerCheck.java
 │   ├── SwerveDirectTeleOp.java  RawMotorTest.java  DashboardDriveTeleOp.java
 │   ├── TeleLoopProbe.java  SwerveConfigWriter.java
-│   ├── TeleDriveProbe.java              "TeleOp Drive Probe": extends tele/TeleOp, sticks from the laptop (driveSticks() hook),
-│   │                                    mechanisms OFF, stop area (arm hx hy), live A/B setters + reset, TeleLoopProbe recorder.
-│   │                                    THE drivetrain acceptance path since 2026-11-17 (host: tools/swervetune/teleprobe.py)
+│   (TeleDriveProbe.java REMOVED 2026-12-10: it drove tele/TeleOp's drive code, which 68faed17 deleted; restore from 1e76f754 when TeleOp drives again. teleprobe.py has no OpMode until then)
 │   └── README.md
-├── pipelines/                           HiveTags (2026-12-09: SDK 12 BIOBUZZ AprilTag clusters 30-33 RED SCORING, 34-37 RED AUDIENCE, 38-41 BLUE AUDIENCE, 42-45 BLUE SCORING -> hive center -> turret correction deg, handles an upside-down tag strip, SystemConstants.HiveTags; test OpMode diagnostics/HiveTagTest), HivePipeline (turret camera: alliance-colored hive rim -> angle off the midline, SystemConstants.HiveVision; test OpMode diagnostics/HiveVisionTest, host tuner tools/hivevision/hive_test.py), PollenDetectionPipeline (restored from 369cf64c^ 2026-11-23), PollenCamera (TeleOp opens the
+├── pipelines/                           HiveTags (2026-12-09: SDK 12 BIOBUZZ AprilTag clusters 30-33 RED SCORING, 34-37 RED AUDIENCE, 38-41 BLUE AUDIENCE, 42-45 BLUE SCORING -> aim point (2026-12-10: the black cap on top of the center post, AIM_ABOVE_TAG_ROW_IN 4.45 / AIM_BEHIND_TAGS_IN 0 from 4 phone photos; was the SDK cluster origin 7.19 in up + 5.62 in behind) -> turret correction deg, handles an upside-down tag strip, SystemConstants.HiveTags; test OpMode diagnostics/HiveTagTest), HivePipeline (turret camera: alliance-colored hive rim -> angle off the midline, SystemConstants.HiveVision; test OpMode diagnostics/HiveVisionTest, host tuner tools/hivevision/hive_test.py), PollenDetectionPipeline (restored from 369cf64c^ 2026-11-23), PollenCamera (TeleOp opens the
 │                                        webcam - "Webcam 1" or the first attached - when SystemConstants.Camera.ENABLED);
 │                                        tools/ = blobDetection, colorTuner, getMedian
 └── wiring/swervewiring.png

@@ -1,14 +1,19 @@
 package org.firstinspires.ftc.teamcode.diagnostics.tests;
 
+import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
+import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 import org.firstinspires.ftc.teamcode.logger.java.Datalogger;
+import org.firstinspires.ftc.teamcode.logger.java.LoggerTelemetry;
 import org.firstinspires.ftc.teamcode.utility.PIDF;
 
 @Config
@@ -20,6 +25,7 @@ public class PIDFTuner extends LinearOpMode {
     public static double P = 0;
     public static double I = 0;
     public static double D = 0;
+    public static boolean log = false;
     public static double F = 0;
     public static double clampI = 200;
     public static double settlingBand = 0.02;   // fraction of target
@@ -39,14 +45,24 @@ public class PIDFTuner extends LinearOpMode {
     private double settlingTimeMs = -1;
     private double errorSum = 0;
     private int errorSamples = 0;
-    Datalogger datalog = new Datalogger("P", "I", "D", "F", "Observation", "Overshoot(t/s)", "Risetime (ms)", "Settling time()", "Steady State Error(t/s)");
+    public static int dipDrop = 60;  // ticks/s below target that triggers recovery measurement
+    private MultipleTelemetry telem;
+    private LoggerTelemetry grapher;
+    Datalogger datalog = new Datalogger("P", "I", "D", "F", "Observation", "Overshoot(t/s)", "Risetime (ms)", "Settling time (ms)", "Steady State Error(t/s)", "Recovery Time (s)");
 
     private final ElapsedTime runtime = new ElapsedTime();
+    private double recoveryTime2 = 0;
+    private boolean recovering = false;
+    private final ElapsedTime recoveryTime = new ElapsedTime();
 
     @Override
     public void runOpMode() {
+        Telemetry dashboardTelemetry = FtcDashboard.getInstance().getTelemetry();
+        telem = new MultipleTelemetry(telemetry, dashboardTelemetry != null ? dashboardTelemetry : telemetry);
+        grapher = new LoggerTelemetry(telem, hardwareMap.appContext, "PIDFTuner");
         PIDF pidf = new PIDF(P, I, D, F, clampI);
         DcMotorEx pollenTurret = hardwareMap.get(DcMotorEx.class, "pollenTurret");
+        pollenTurret.setDirection(DcMotorSimple.Direction.REVERSE);
         pollenTurret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         pollenTurret.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
@@ -68,7 +84,22 @@ public class PIDFTuner extends LinearOpMode {
                 inBandSince = -1;
                 errorSum = 0;
                 errorSamples = 0;
+                recovering = false;
+                recoveryTime2 = 0;
+
                 runtime.reset();
+            }
+            // Detect velocity dip: drop by dipDrop ticks/s from target (or from a reasonable baseline)
+            // A dip is when velocity drops significantly below where it was expected to be
+            // A dip is when velocity drops significantly below where it was expected to be
+            if (!recovering && !settled && target > 0 && vel < target - dipDrop) {
+                recoveryTime.reset();
+                recovering = true;
+            }
+            // Recovery: velocity rises back to within dipDrop of target
+            if (recovering && vel >= target - dipDrop/2) {
+                recovering = false;
+                recoveryTime2 = recoveryTime.seconds();
             }
 
             double now = runtime.milliseconds();
@@ -110,25 +141,31 @@ public class PIDFTuner extends LinearOpMode {
             double pow = pidf.update(vel);
             pollenTurret.setPower(pow);
 
-            telemetry.addData("Velocity", vel);
-            telemetry.addData("Target Velocity", target);
-            telemetry.addData("Power", pow);
-            telemetry.addData("Runtime ms", now);
-            telemetry.addData("Overshoot", overshoot);
-            telemetry.addData("Overshoot %", overshootPct);
-            telemetry.addData("Rise time ms", reached ? riseTimeMs : "Not reached");
+            grapher.addGraph("velocity", vel, "target velocity", target);
+            telem.addData("Velocity", vel);
+            telem.addData("Target Velocity", target);
+            telem.addData("Power", pow);
+            telem.addData("Runtime ms", now);
+            telem.addData("Overshoot", overshoot);
+            telem.addData("Overshoot %", overshootPct);
+            telem.addData("Rise time ms", reached ? riseTimeMs : "Not reached");
+            telem.addData("Recovery Time s", recoveryTime2);
             if (settled) {
-                telemetry.addData("Settling time ms", settlingTimeMs);
-                telemetry.addData("Steady state error", errorSum / errorSamples);
+                telem.addData("Settling time ms", settlingTimeMs);
+                telem.addData("Steady state error", errorSum / errorSamples);
             } else {
-                telemetry.addData("Settling time ms", "Not settled");
-                telemetry.addData("Steady state error", "Not settled");
+                telem.addData("Settling time ms", "Not settled");
+                telem.addData("Steady state error", "Not settled");
             }
+            // grapher.update() calls writeGraphRow() and then updates the base telemetry (telem)
+            grapher.update();
 
             lastTarget = target;
-            datalog.log(P, I, D, F,  overshoot, riseTimeMs, settlingTimeMs, errorSamples > 0 ? errorSum / errorSamples : 0);
+            if(log) {
+                datalog.log(P, I, D, F, target, overshoot, riseTimeMs, settlingTimeMs, errorSamples > 0 ? errorSum / errorSamples : 0, recoveryTime2);
+                log = false;
+            }
             datalog.writeLine();
-            telemetry.update();
         }
 
         pollenTurret.setPower(0);

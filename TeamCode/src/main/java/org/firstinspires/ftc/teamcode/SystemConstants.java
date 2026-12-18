@@ -242,6 +242,27 @@ public final class SystemConstants {
         public static double HALF_Y = 71;
         public static double HALF_Y_HYSTERESIS_IN = 4;
     }
+    @Config
+    @Configurable
+    public static class Zone {
+        public static double FIELD_SIZE = 141.5;
+        public static double ROBOT_LENGTH = 18;
+        public static double ROBOT_WIDTH = 15;   // was 18 until 2026-12-04; robot is 18 long x 15 wide (operator)
+        public static double fieldx = 141.5;
+        public static double fieldy = 141.5;
+        public static int yOffsetNectar = 0;
+        public static int yOffsetPollen = 0;
+        public static int xQuality = 10;
+        public static int yQuality = 10;
+        public static int[][] mapNectar = {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+        // Red frame: row y (audience -> far wall), column x (red wall -> blue wall); blue is turned 180 deg.
+        // 2026-11-23: repainted by the operator on Mechanism Tuner's Zone map tab (over the field drawing), 10 x 10
+        // cells of 14.15 in: the audience-wall row (y 0-14) full width, and y 14-28 for x 14-113.
+        // Also count the map flipped top-to-bottom (y -> FIELD_SIZE - y), so the far hive end has the same zone as
+        // the audience end (ZoneCheck; operator 2026-12-03). Blue's 180 deg turn is applied first, then this.
+        public static boolean MIRROR_FAR_HALF = true;
+        public static int[][] mapPollen = {{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {0, 1, 1, 1, 1, 1, 1, 1, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+    }
 
     @Config
     @Configurable

@@ -31,6 +31,7 @@ public class PIDFTuner extends LinearOpMode {
     public static double settlingBand = 0.02;   // fraction of target
     public static double minTolerance = 20;     // ticks/s floor so target = 0 can still settle
     public static double settleHoldMs = 100;    // must stay in band this long to count as settled
+    public static boolean reversed = false;
 
     // Step-response state
     private int lastTarget = Integer.MIN_VALUE; // guarantees the first loop counts as a new step
@@ -61,15 +62,24 @@ public class PIDFTuner extends LinearOpMode {
         telem = new MultipleTelemetry(telemetry, dashboardTelemetry != null ? dashboardTelemetry : telemetry);
         grapher = new LoggerTelemetry(telem, hardwareMap.appContext, "PIDFTuner");
         PIDF pidf = new PIDF(P, I, D, F, clampI);
-        DcMotorEx pollenTurret = hardwareMap.get(DcMotorEx.class, "pollenTurret");
+        DcMotorEx pollenTurret = hardwareMap.get(DcMotorEx.class, "top");
+        DcMotorEx pollenTurret2 = hardwareMap.get(DcMotorEx.class, "bottom");
         pollenTurret.setDirection(DcMotorSimple.Direction.REVERSE);
         pollenTurret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         pollenTurret.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+
+        pollenTurret2.setDirection(DcMotorSimple.Direction.REVERSE);
+        pollenTurret2.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        pollenTurret2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
         waitForStart();
         runtime.reset();
 
         while (opModeIsActive()) {
+            if(reversed){
+                pollenTurret.setDirection(DcMotorSimple.Direction.FORWARD);
+                pollenTurret2.setDirection(DcMotorSimple.Direction.FORWARD);
+            }
             pidf.newGains(P, I, D, F, clampI);
             double vel = pollenTurret.getVelocity();
 
@@ -139,7 +149,9 @@ public class PIDFTuner extends LinearOpMode {
 
             pidf.setTarget(target);
             double pow = pidf.update(vel);
+
             pollenTurret.setPower(pow);
+            pollenTurret2.setPower(pow);
 
             grapher.addGraph("velocity", vel, "target velocity", target);
             telem.addData("Velocity", vel);
@@ -169,5 +181,6 @@ public class PIDFTuner extends LinearOpMode {
         }
 
         pollenTurret.setPower(0);
+        pollenTurret2.setPower(0);
     }
 }

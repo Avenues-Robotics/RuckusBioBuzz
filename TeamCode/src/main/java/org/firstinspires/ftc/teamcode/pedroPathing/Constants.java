@@ -11,6 +11,7 @@ import com.pedropathing.localization.Localizer;
 import com.pedropathing.math.Matrix;
 import com.pedropathing.math.Vector2D;
 import com.pedropathing.revhub.drivetrains.CoaxialPod;
+import com.pedropathing.revhub.drivetrains.PredictiveSteering;
 import com.pedropathing.revhub.drivetrains.CoaxialPodConfig;
 import com.pedropathing.revhub.drivetrains.Swerve;
 import com.pedropathing.revhub.drivetrains.SwerveConfig;
@@ -117,6 +118,13 @@ public class Constants {
     public static final boolean[] podDriveReversed = {true, false, true, true};
     public static final String[] podEncoderNames = {"se0", "se2", "se3", "se1"};
     public static final double turnServoCaching = 0.01;
+
+    // Predictive steering (v2 metal pod, Pod Lab bench 2026-12-19, tools/podlab/FINDINGS.md). false = the PID/kS/pulse
+    // law above. Bench only: no Servo Power Module, pod in the air - re-tune both on the floor with the SPM.
+    public static final boolean predictiveSteering = true;
+    public static final double servoLowUs = 500;
+    public static final double servoHighUs = 2500;
+    public static final double servoFrameUs = 5000;
 
     // Pulsed final approach, shared by all four pods (see buildPod)
     public static final double pulseBandDeg = 3.5;
@@ -679,6 +687,10 @@ public class Constants {
         pod.setPulsedApproach(true, Math.toRadians(pulseBandDeg),
                 Math.toRadians(pulseToleranceDeg), pulsePower, pulseSeconds,
                 Math.toRadians(pulseStationaryDegPerSec), pulseCoastSeconds);
+        if (predictiveSteering) {
+            pod.setServoPwm(servoLowUs, servoHighUs, servoFrameUs);
+            pod.setPredictiveSteering(new PredictiveSteering());
+        }
         builtPods[ss] = pod;
         return pod;
     }

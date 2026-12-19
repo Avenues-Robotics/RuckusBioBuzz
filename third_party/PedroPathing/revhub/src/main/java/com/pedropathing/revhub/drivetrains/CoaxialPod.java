@@ -238,6 +238,24 @@ public class CoaxialPod implements SwervePod {
     /** RUCKUS PATCH: see {@link #setDerivativeOnMeasurement}. */
     private boolean derivativeOnMeasurement = false;
     private double previousActualRad = Double.NaN;
+
+    /** RUCKUS PATCH: predictive steering law, null = the PID/kS/pulse law. See {@link PredictiveSteering}. */
+    private PredictiveSteering predictive;
+
+    public void setPredictiveSteering(PredictiveSteering steering) {
+        this.predictive = steering;
+    }
+
+    public PredictiveSteering getPredictiveSteering() {
+        return predictive;
+    }
+
+    /** RUCKUS PATCH: servo pulse range and frame period (5 ms frame measured faster than 20 ms, tools/podlab). */
+    public void setServoPwm(double lowUs, double highUs, double frameUs) {
+        if (turnServo instanceof PwmControl) {
+            ((PwmControl) turnServo).setPwmRange(new PwmControl.PwmRange(lowUs, highUs, frameUs));
+        }
+    }
     private long previousMoveNano = 0;
     private double lastMeasuredVelocityRad = 0;
 
@@ -247,13 +265,20 @@ public class CoaxialPod implements SwervePod {
      *               share one Controller between pods.
      */
     public CoaxialPod(HardwareMap hardwareMap, CoaxialPodConfig config) {
+        this(hardwareMap.get(DcMotorEx.class, config.motorName.get()),
+                hardwareMap.get(CRServo.class, config.servoName.get()),
+                hardwareMap.get(AnalogInput.class, config.servoEncoderName.get()), config);
+    }
+
+    /** RUCKUS PATCH: build from devices directly (Pod Lab drives one pod on unnamed hub ports). */
+    public CoaxialPod(DcMotorEx driveMotor, CRServo turnServo, AnalogInput turnEncoder, CoaxialPodConfig config) {
         this.config = config;
 
         this.name = config.name.get();
 
-        this.driveMotor = hardwareMap.get(DcMotorEx.class, config.motorName.get());
-        this.turnServo = hardwareMap.get(CRServo.class, config.servoName.get());
-        this.turnEncoder = hardwareMap.get(AnalogInput.class, config.servoEncoderName.get());
+        this.driveMotor = driveMotor;
+        this.turnServo = turnServo;
+        this.turnEncoder = turnEncoder;
 
         setMotorToFloat();
 
@@ -372,10 +397,23 @@ public class CoaxialPod implements SwervePod {
         double actualRad = getAngleAfterOffsetRad();
         actualRad = Angle.normalize(actualRad);
 
+        // RUCKUS PATCH: predictive steering - reject wrap glitches, then steer on the angle the pod will have
+        // once the commands already sent have acted (see PredictiveSteering).
+        double predictNowS = System.nanoTime() / 1.0e9;
+        if (predictive != null) {
+            actualRad = predictive.rejectGlitch(predictNowS, actualRad);
+        }
+        double measuredRad = actualRad;
+        double leadRad = 0;
+        if (predictive != null) {
+            actualRad = Angle.normalize(actualRad + predictive.predictedTravelRad(predictNowS));
+            leadRad = demandRateRadS * predictive.leadS;
+        }
+
         //if encoder is reversed, ccw (top down) is positive, if unreversed than cw is positive
         double desiredRad = encoderReversed ? targetAngleRad : (2 * Math.PI - targetAngleRad);
         desiredRad += Math.PI / 2.0;
-        desiredRad = Angle.normalize(desiredRad);
+        desiredRad = Angle.normalize(desiredRad + leadRad);
 
         // Shortest-path error in radians (signed)
         double mag = Angle.smallestDifference(actualRad, desiredRad);
@@ -395,7 +433,7 @@ public class CoaxialPod implements SwervePod {
         // full-speed diagonals 2026-08-14. Inside a +/-10 degree band around the boundary the
         // previous flip state is kept; the worst cost is accepting a 100 degree rotation
         // instead of an 80 degree one, once.
-        double desiredUnflippedRad = desiredRad;   // RUCKUS PATCH: demand-rate feed-forward input
+        double desiredUnflippedRad = Angle.normalize(desiredRad - leadRad);   // RUCKUS PATCH: demand-rate feed-forward input
         boolean flip = decideFlip(Math.abs(errorRad));
         lastMoveFlipped = flip;
         if (flip) {
@@ -421,10 +459,10 @@ public class CoaxialPod implements SwervePod {
             double dt = (nowNano - previousMoveNano) / 1.0e9;
             if (dt > 1e-6) {
                 lastMeasuredVelocityRad =
-                        Angle.normalizeSigned(actualRad - previousActualRad) / dt;
+                        Angle.normalizeSigned(measuredRad - previousActualRad) / dt;
             }
         }
-        previousActualRad = actualRad;
+        previousActualRad = measuredRad;
         previousMoveNano = nowNano;
 
         // RUCKUS PATCH: demand rate for the feed-forward (see demandRateKv). Always tracked, so switching it
@@ -550,6 +588,11 @@ public class CoaxialPod implements SwervePod {
             pulseLastAbsErr = Double.NaN;
         }
 
+        if (predictive != null && !ignoreAngleChanges) {
+            turnPower = Utils.clamp(predictive.output(errorRad) + predictive.feedForward(demandRateRadS), -1.0, 1.0);
+            lastMovePulsed = false;
+        }
+
         // RUCKUS PATCH: instrumentation only, no control effect.
         lastErrorRad = errorRad;
 
@@ -574,6 +617,10 @@ public class CoaxialPod implements SwervePod {
         } else if (Math.abs(turnPower - lastTurnPower) > servoCachingThreshold || (turnPower == 0 && lastTurnPower != 0)) {
             lastTurnPower = turnPower;
             turnServo.setPower(turnPower);
+        }
+
+        if (predictive != null) {
+            predictive.record(predictNowS, lastTurnPower);
         }
 
         if (Math.abs(drivePower - lastDrivePower) > motorCachingThreshold || (drivePower == 0 && lastDrivePower != 0)) {

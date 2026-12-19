@@ -69,6 +69,8 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
 ├── pedroPathing/
 │   ├── Constants.java                  THE constants file (swerve only, Quickstart layout): TUNED VALUES block on top
 │   │                                    (what robot.py constants splices), then follower / localizer / drivetrain + provenance
+│   ├── SwerveFollower.java             UNUSED yet (2026-12-19): a Pedro Algorithm replacing Foresight for swerve - speed profile, tangent lead,
+│   │                                    skew compensation, no braking projection. Sim only (tools/pedrosim/README.md), never run on the robot
 │   ├── HeadingHold.java                UNUSED - no OpMode references it (2.x setTeleOpDrive era)
 │   ├── PositionalPod.java               shelved positional pod; only diagnostics/swerve uses it
 │   (Tuning.java + procedures/ = Pedro 3 AutoTune, REMOVED 2026-11-01 with Sloth; in history at cf5dcee9^, no branch)
@@ -135,6 +137,7 @@ tools/swervetune/                        HOST-SIDE Python harness
 ├── robot.py          front door for a Claude session: check/state/cmd/drive/stop/constants/foresight (ROBOT_CONTROL.md)
 ├── pedrocheck.py     VALIDATION through the real Pedro follower: suite / .pp path / report (TUNING_TASK.md)
 └── ftcdash.py        FTC Dashboard WebSocket client (robot.py estop uses its STOP)
+tools/pedrosim/                          HOST-SIDE: vendored Follower + Foresight (or SwerveFollower) against a simulated swerve; why autos jerk on curves (README)
 tools/mechtune/tuner.py                  HOST-SIDE client for Mechanism Tuner v2: check / state / cmd / set / flystep / turretstep / turretramp (metrics -> runs/tuner_trials.jsonl) / shots / export [--write] (SystemConstants + HoodRegression.TABLE)
 tools/mechtune/mechtune.py               HOST-SIDE front door for Mechanism Tuner + `ask`/`say` operator banners
                                          (works under any OpMode); task prompt: MECHANISM_TUNING_TASK.md

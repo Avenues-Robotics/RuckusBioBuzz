@@ -14,6 +14,8 @@ import com.pedropathing.math.Velocity;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.interpolator.Interpolator;
 
+import org.firstinspires.ftc.teamcode.pedroPathing.SwerveFollower;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -42,6 +44,7 @@ public class ForesightSim {
         double omegaNoise = 0.05;
         double loopS = 0.015;
         double maxPathSpeed = 0;
+        boolean swerveFollower = false;
 
         Setup copy(String n) {
             Setup s = new Setup();
@@ -63,6 +66,7 @@ public class ForesightSim {
             s.omegaNoise = omegaNoise;
             s.loopS = loopS;
             s.maxPathSpeed = maxPathSpeed;
+            s.swerveFollower = swerveFollower;
             return s;
         }
     }
@@ -319,6 +323,21 @@ public class ForesightSim {
         return new Foresight(config);
     }
 
+    static SwerveFollower swerveFollower(Setup s) {
+        SwerveFollower f = new SwerveFollower();
+        f.maxVelocity = s.maxVelocity;
+        f.podRadius = POD_RADIUS;
+        f.leadSeconds = Double.parseDouble(System.getProperty("sf.lead", String.valueOf(f.leadSeconds)));
+        f.crossTrackGain = Double.parseDouble(System.getProperty("sf.kn", String.valueOf(f.crossTrackGain)));
+        f.maxDeceleration = Double.parseDouble(System.getProperty("sf.decel", String.valueOf(f.maxDeceleration)));
+        f.maxAcceleration = Double.parseDouble(System.getProperty("sf.accel", String.valueOf(f.maxAcceleration)));
+        f.cruiseVelocity = Double.parseDouble(System.getProperty("sf.cruise", String.valueOf(f.cruiseVelocity)));
+        f.maxLateralAcceleration = Double.parseDouble(System.getProperty("sf.alat", String.valueOf(f.maxLateralAcceleration)));
+        f.skewSeconds = Double.parseDouble(System.getProperty("sf.skew", String.valueOf(f.skewSeconds)));
+        f.headingGain = Double.parseDouble(System.getProperty("sf.kh", String.valueOf(f.headingGain)));
+        return f;
+    }
+
     static class Result {
         double cmdDirJitter, bigJumps, turnRms, turnSat, demandDegPerS, podDegPerS, jerkRms, crossMax, timeS, endErr;
         boolean finished;
@@ -335,7 +354,7 @@ public class ForesightSim {
         robot.h = start.heading();
         Vector2D t0 = p.curve.tangent(0);
         for (int i = 0; i < 4; i++) swerve.podAngle[i] = wrap(t0.theta() - robot.h);
-        Follower follower = new Follower(localizer, swerve, foresight(s));
+        Follower follower = new Follower(localizer, swerve, s.swerveFollower ? swerveFollower(s) : foresight(s));
         follower.setPose(start);
         follower.follow(p);
         double physDt = 0.001;
@@ -351,6 +370,7 @@ public class ForesightSim {
         double jerkSq = 0;
         int jerkN = 0;
         double crossMax = 0;
+        double lastT = 0;
         double timeout = 8;
         Result r = new Result();
         while (robot.t < timeout) {
@@ -387,7 +407,8 @@ public class ForesightSim {
             prevAy = ay;
             prevVx = vx;
             prevVy = vy;
-            double tc = p.curve.closestParameter(Vector2D.cartesian(robot.x, robot.y), 0.5);
+            double tc = p.curve.closestParameter(Vector2D.cartesian(robot.x, robot.y), lastT);
+            lastT = tc;
             crossMax = Math.max(crossMax, p.curve.get(tc).minus(Vector2D.cartesian(robot.x, robot.y)).magnitude());
             if (!follower.following()) {
                 r.finished = true;
@@ -395,6 +416,11 @@ public class ForesightSim {
             }
         }
         r.timeS = robot.t;
+        double holdEnd = robot.t + 1.0;
+        while (r.finished && robot.t < holdEnd) {
+            follower.update(s.loopS);
+            for (int k = 0; k < stepsPerLoop; k++) swerve.step(physDt);
+        }
         r.cmdDirJitter = dirN > 0 ? Math.sqrt(dirSq / dirN) : 0;
         r.turnRms = Math.sqrt(turnSq / loops);
         r.turnSat = (double) turnSat / loops;
@@ -411,7 +437,7 @@ public class ForesightSim {
     static final int SEEDS = 10;
 
     static void report(Setup s, String pathName) {
-        double[][] m = new double[9][SEEDS];
+        double[][] m = new double[10][SEEDS];
         int finished = 0;
         for (int k = 0; k < SEEDS; k++) {
             Result r = run(s, pathName, 1000 + k);
@@ -424,6 +450,7 @@ public class ForesightSim {
             m[6][k] = r.crossMax;
             m[7][k] = r.timeS;
             m[8][k] = r.bigJumps;
+            m[9][k] = r.endErr;
             if (r.finished) finished++;
         }
         StringBuilder sb = new StringBuilder();
@@ -444,6 +471,27 @@ public class ForesightSim {
     public static void main(String[] args) {
         Setup base = new Setup();
         List<Setup> setups = new ArrayList<>();
+        if (args.length > 0 && args[0].equals("compare")) {
+            args = java.util.Arrays.copyOfRange(args, 1, args.length);
+            Setup swerveBase = base.copy("swerve");
+            swerveBase.swerveFollower = true;
+            Setup swerveNoisy = swerveBase.copy("swerve noise x3");
+            swerveNoisy.velNoise = 3;
+            swerveNoisy.omegaNoise = 0.15;
+            Setup foresightNoisy = base.copy("noise x3");
+            foresightNoisy.velNoise = 3;
+            foresightNoisy.omegaNoise = 0.15;
+            Setup swerveIdeal = swerveBase.copy("swerve ideal pods");
+            swerveIdeal.podDelayS = 0;
+            swerveIdeal.podTauS = 0.001;
+            swerveIdeal.podMaxDegS = 1e6;
+            swerveIdeal.demandSlewDegS = 0;
+            Setup foresightSlow = base.copy("maxPathSpeed 0.5");
+            foresightSlow.maxPathSpeed = 0.5;
+            List<Setup> compare = java.util.Arrays.asList(base, foresightNoisy, foresightSlow, swerveBase, swerveNoisy, swerveIdeal);
+            table(compare, args);
+            return;
+        }
         setups.add(base);
         Setup quiet = base.copy("no odometry noise");
         quiet.velNoise = 0;
@@ -473,10 +521,14 @@ public class ForesightSim {
         Setup slow = base.copy("maxPathSpeed 0.5");
         slow.maxPathSpeed = 0.5;
         setups.add(slow);
+        table(setups, args);
+    }
+
+    static void table(List<Setup> setups, String[] args) {
         String[] paths = args.length > 0 ? args : new String[]{"line", "line+turn", "curve", "curve+turn", "auto2"};
-        System.out.println(String.format(Locale.US, "%-22s %-11s %14s %14s %14s %14s %14s %14s %14s %14s %14s %s",
+        System.out.println(String.format(Locale.US, "%-22s %-11s %14s %14s %14s %14s %14s %14s %14s %14s %14s %14s %s",
                 "setup", "path", "dirJit deg/lp", "turn rms", "turn>0.5 %", "demand deg/s", "pod deg/s",
-                "side jerk", "cross max in", "time s", "jumps>20/s", "done"));
+                "side jerk", "cross max in", "time s", "jumps>20/s", "end err in", "done"));
         for (String pathName : paths) {
             for (Setup s : setups) report(s, pathName);
             System.out.println();

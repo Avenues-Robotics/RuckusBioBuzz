@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.pipelines;
 import android.util.Size;
 
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.ClassFactory;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
@@ -64,23 +65,47 @@ public class HiveTags {
         tags = builder.build();
         tags.setDecimation((float) SystemConstants.HiveTags.DECIMATION);
 
-        WebcamName cam = hardwareMap.tryGet(WebcamName.class, SystemConstants.Camera.WEBCAM_NAME);
-        if (cam == null) {
-            List<WebcamName> all = ClassFactory.getInstance().getCameraManager().getAllWebcams();
-            if (!all.isEmpty()) cam = all.get(0);
-        }
+        WebcamName cam = findCamera(hardwareMap);
         if (cam == null) {
             portal = null;
-            status = "no webcam attached";
             return;
         }
         portal = new VisionPortal.Builder()
                 .setCamera(cam)
-                .setCameraResolution(new Size(SystemConstants.Camera.WIDTH, SystemConstants.Camera.HEIGHT))
+                .setCameraResolution(new Size(SystemConstants.HiveTags.WIDTH, SystemConstants.HiveTags.HEIGHT))
+                .setStreamFormat(SystemConstants.HiveTags.MJPEG ? VisionPortal.StreamFormat.MJPEG : VisionPortal.StreamFormat.YUY2)
                 .addProcessor(tags)
                 .enableLiveView(liveView)
                 .build();
-        status = "camera " + cam.getDeviceName();
+    }
+
+    /**
+     * The webcam named HiveTags.WEBCAM_NAME in the robot config. If the config has no such name: the one attached
+     * webcam that is not the POLLEN camera (Camera.WEBCAM_NAME). Never guesses between two.
+     */
+    private WebcamName findCamera(HardwareMap hardwareMap) {
+        String name = SystemConstants.HiveTags.WEBCAM_NAME;
+        WebcamName named = hardwareMap.tryGet(WebcamName.class, name);
+        if (named != null) {
+            status = "\"" + name + "\" from the config";
+            return named;
+        }
+
+        WebcamName pollen = hardwareMap.tryGet(WebcamName.class, SystemConstants.Camera.WEBCAM_NAME);
+        List<WebcamName> others = new ArrayList<>();
+        for (WebcamName cam : ClassFactory.getInstance().getCameraManager().getAllWebcams()) {
+            // The serial is what a <Webcam name=".." serialNumber=".."/> config entry needs: logged for that.
+            RobotLog.ii("HiveTags", "attached webcam serialNumber=\"" + cam.getSerialNumber() + "\"");
+            boolean isPollen = pollen != null && cam.getSerialNumber().matches(pollen.getSerialNumber());
+            if (!isPollen) others.add(cam);
+        }
+        if (others.size() != 1) {
+            status = (others.isEmpty() ? "no HIVE camera attached" : others.size() + " webcams could be the HIVE camera")
+                    + " - name it \"" + name + "\" in the robot config";
+            return null;
+        }
+        status = "webcam " + others.get(0).getSerialNumber() + ", NOT in the config as \"" + name + "\"";
+        return others.get(0);
     }
 
     public boolean setCamera() {

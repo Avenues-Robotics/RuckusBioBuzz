@@ -2473,3 +2473,25 @@ data: the recorder's and `/state`'s turret angle and rate are now the value read
 write, not a fresh read after it - a few ms earlier in the same loop (estimated, not measured). Turret step metrics
 taken before this date are comparable to within that shift. `ticks()` is still a live read. No turret step data has
 been collected on the v2 turret yet, so nothing already collected is affected.
+
+## 2026-12-27 - HIVE camera is now the SWYFT USB Camera (tool change that touches Hive Tag Test and Mechanism Tuner v2)
+
+`pipelines/HiveTags` (shipped: TeleOp; diagnostic: Hive Tag Test, Mechanism Tuner v2 camera stats) opens its own webcam,
+`SystemConstants.HiveTags.WEBCAM_NAME` "Hive Camera", at 800x600 MJPEG. Before it shared `SystemConstants.Camera`
+("Webcam 1", 640x480, Logitech), which is now only the POLLEN camera. **Nothing here was run on the robot.**
+
+- Lens: `res/xml/teamwebcamcalibrations.xml`, USB 0x0BDA / 0x3035. 1280x800 is SWYFT's published calibration;
+  800x600 is WORKED OUT from it (full height x 0.75, sides cut off), not measured. SDK 12 passes empty distortion
+  numbers to the tag solve, so the lens curve is not corrected in either size.
+- `CAM_PITCH_UP_DEG` 0 -> 47: the tilt to build to (geometry only), not a measured mount. `CAM_FORWARD/RIGHT_OF_TURRET_IN`
+  stay 0 = unmeasured. `EXPOSURE_MS` 0 -> 5: a guess against blur. `CAMERA_UPSIDE_DOWN` left true: the new mount decides.
+- `Shooter.CAMERA_WAIT_S` 0.35 -> 0.45. Sim only (turtle-sim DLABIT, solo auton, n=20 autons per arm, not randomized):
+  gate opened without a fresh picture 24 of 104 times at 0.35 and 7 of 105 at 0.45; aim + picture wait median 0.32 / 0.34 s.
+  Rests on an ESTIMATED 6.4 pictures/s and 0.216 s delay at 800x600, DECIMATION 1 (SDK sample's 10 at 640x480, scaled
+  by picture size). Measure the real rate with Hive Tag Test; if it is far off, set this to about delay + one picture + 0.08.
+- Expected effect on tool data: camera frame rate, distances and corrections are not comparable with any taken on the
+  Logitech. The camera's distance also moves with the pitch number.
+- Not in the config: uses the one attached webcam that is not "Webcam 1", or none. A robot with only "Webcam 1"
+  plugged in has no HIVE camera until WEBCAM_NAME is set back.
+- **To check on the robot:** Hive Tag Test at 30 / 60 / 90 in against a tape measure, the up CELL reads ACTIVE,
+  frame rate, picture brightness at 5 ms.

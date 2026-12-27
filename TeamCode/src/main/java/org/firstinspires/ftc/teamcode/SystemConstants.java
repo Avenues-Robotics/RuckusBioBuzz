@@ -36,7 +36,8 @@ public final class SystemConstants {
         public static double MIN_GATE_OPEN_S = 0.3;
         public static double HOLD_SPEED_FRACTION = 0.20;
         public static boolean CAMERA_NUDGE = true;
-        public static double CAMERA_WAIT_S = 0.35;
+        // 0.45 since the 800x600 HIVE camera: at an estimated 6 pictures/s one arrives up to ~0.37 s after aiming.
+        public static double CAMERA_WAIT_S = 0.45;
         public static double LEAD_MS = 0;
     }
 
@@ -201,17 +202,28 @@ public final class SystemConstants {
     @Config
     @Configurable
     public static class HiveTags {
+        // The HIVE camera is its own webcam: SWYFT USB Camera (OV9281, black and white, MJPEG only). Class Camera
+        // above stays the POLLEN camera. Lens numbers: res/xml/teamwebcamcalibrations.xml, for 1280x800 and 800x600
+        // only; another size needs its own entry there (or FX/FY/CX/CY below).
+        public static String WEBCAM_NAME = "Hive Camera";
+        public static int WIDTH = 800;
+        public static int HEIGHT = 600;
+        public static boolean MJPEG = true;
         public static boolean CAMERA_UPSIDE_DOWN = true;
         public static double CAM_RIGHT_OF_TURRET_IN = 0;
         public static double CAM_FORWARD_OF_TURRET_IN = 0;
         public static double CAM_YAW_RIGHT_DEG = 0;
-        public static double CAM_PITCH_UP_DEG = 0;
+        // 47 = the tilt to build the mount to (geometry only, 45-50 sees the tags from every spot past 18 in).
+        // NOT measured: put the real mount's angle here.
+        public static double CAM_PITCH_UP_DEG = 47;
+        // 0 = use the calibration file. Only set these to override it.
         public static double FX = 0;
         public static double FY = 0;
         public static double CX = 0;
         public static double CY = 0;
         public static double DECIMATION = 1.0;
-        public static double EXPOSURE_MS = 0;
+        // 5 = a first guess against motion blur, not tried on the robot. Too dark: raise GAIN. 0 = automatic.
+        public static double EXPOSURE_MS = 5;
         public static int GAIN = 0;
         public static int MIN_PERCENT_OF_TAGS = 50;
         public static double MAX_CORRECTION_DEG = 8;

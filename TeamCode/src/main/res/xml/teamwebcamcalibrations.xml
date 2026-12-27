@@ -158,4 +158,27 @@
 
     <!-- ======================================================================================= -->
 
+    <!-- SWYFT USB Camera (HIVE camera, pipelines/HiveTags), OV9281 global shutter, black and white.
+         1280x800: SWYFT's own published calibration (swyftrobotics.com/electrical/swyft-usb-camera).
+         800x600: WORKED OUT from it, not measured. Assumes the 4:3 picture is the full height scaled by 0.75
+         with the sides cut off (960 -> 800 wide): f x 0.75, cx x 0.75 - 80, cy x 0.75. Check it with Hive Tag
+         Test against a tape measure at 30 / 60 / 90 in. If every distance is off by the same factor, this
+         assumption is wrong: use 1280x800 or calibrate 800x600. -->
+    <Camera vid="0x0BDA" pid="0x3035">
+        <Calibration
+            size="1280 800"
+            focalLength="799.494952f, 799.832060f"
+            principalPoint="644.011016f, 447.804766f"
+            distortionCoefficients="-0.08158965, 0.08184872, 0.00036991, 0.00062691, -0.06238985, 0, 0, 0"
+            />
+        <Calibration
+            size="800 600"
+            focalLength="599.621f, 599.874f"
+            principalPoint="403.008f, 335.854f"
+            distortionCoefficients="-0.08158965, 0.08184872, 0.00036991, 0.00062691, -0.06238985, 0, 0, 0"
+            />
+    </Camera>
+
+    <!-- ======================================================================================= -->
+
 </Calibrations>

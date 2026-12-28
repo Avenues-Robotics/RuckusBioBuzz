@@ -2495,3 +2495,18 @@ been collected on the v2 turret yet, so nothing already collected is affected.
   plugged in has no HIVE camera until WEBCAM_NAME is set back.
 - **To check on the robot:** Hive Tag Test at 30 / 60 / 90 in against a tape measure, the up CELL reads ACTIVE,
   frame rate, picture brightness at 5 ms.
+
+## 2026-12-27 - HIVE camera mount designed: 50 deg up, 1.75 in behind the turret axis (tool change that touches Hive Tag Test and Mechanism Tuner v2)
+
+`SystemConstants.HiveTags`: `CAM_PITCH_UP_DEG` 47 -> 50, `CAM_FORWARD_OF_TURRET_IN` 0 -> -1.75. `CAM_RIGHT_OF_TURRET_IN` 0 and
+`CAMERA_UPSIDE_DOWN` true already fit the mount. **From the mount's CAD. Not printed, not fitted, not run on the robot.**
+
+- Mount: above and behind the flywheel, on the ends of the two rear standoffs, inside the turret plate's 4.20 in circle.
+  Lens 12.93 in off the floor.
+- Tilt picked by geometry only (turtle-sim field layout, SWYFT lens numbers), 588 launch-zone spots, tilt off by +/-2 deg
+  and turret off by +/-8 deg. All 4 tags in the picture, spots within 55 deg of the HIVE's front, at 30-40 / 40-60 /
+  60-80 / 80-96 in: 47 deg 83 / 100 / 99 / 39 %, 50 deg 100 / 100 / 100 / 46 %, 53 deg 100 / 100 / 98 / 0 %.
+  Closer than 30 in, with those errors, neither 47 nor 50 shows all 4 (`MIN_PERCENT_OF_TAGS` 50 needs 2).
+- Expected effect on tool data: Hive Tag Test distances and corrections are not comparable with any taken at 47 deg / 0 in.
+- **Only right with this mount.** Any other camera spot needs its own two numbers.
+- **To check on the robot:** measure the real tilt and lens offset, then Hive Tag Test at 30 / 60 / 90 in against a tape.

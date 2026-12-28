@@ -211,11 +211,12 @@ public final class SystemConstants {
         public static boolean MJPEG = true;
         public static boolean CAMERA_UPSIDE_DOWN = true;
         public static double CAM_RIGHT_OF_TURRET_IN = 0;
-        public static double CAM_FORWARD_OF_TURRET_IN = 0;
+        // Negative = lens BEHIND the turret axis (mount sits above and behind the flywheel). From CAD, NOT measured.
+        public static double CAM_FORWARD_OF_TURRET_IN = -1.75;
         public static double CAM_YAW_RIGHT_DEG = 0;
-        // 47 = the tilt to build the mount to (geometry only, 45-50 sees the tags from every spot past 18 in).
-        // NOT measured: put the real mount's angle here.
-        public static double CAM_PITCH_UP_DEG = 47;
+        // 50 = the mount's CAD angle (camera upside down, lens 12.93 in off the floor). Best of 43-55 by geometry over the
+        // launch-zone spots (FINDINGS 2026-12-27). NOT measured on the robot.
+        public static double CAM_PITCH_UP_DEG = 50;
         // 0 = use the calibration file. Only set these to override it.
         public static double FX = 0;
         public static double FY = 0;
